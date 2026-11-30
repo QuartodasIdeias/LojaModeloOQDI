@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Instagram, MessageCircle, Send, Sparkles, X, ExternalLink } from 'lucide-react';
+import { Instagram, Send, Sparkles, UserCheck, X, ExternalLink, Utensils } from 'lucide-react';
 import { apiRequest } from '../lib/api.js';
 
 export function UnifiedChatWidget({ crossToken }) {
@@ -12,7 +12,7 @@ export function UnifiedChatWidget({ crossToken }) {
   const [sending, setSending] = useState(false);
   const bottomRef = useRef(null);
 
-  useEffect(() => {
+  function loadSession(silent = false) {
     const query = crossToken ? `?c=${encodeURIComponent(crossToken)}` : '';
     apiRequest(`/api/chat/session${query}`)
       .then((res) => {
@@ -20,12 +20,25 @@ export function UnifiedChatWidget({ crossToken }) {
         setMessages(res.messages || []);
         setIgRefLink(res.igRefLink || '');
         setLinkedFromSocial(Boolean(res.linkedFromSocial));
-        if (res.linkedFromSocial) {
+        if (res.linkedFromSocial && !silent) {
           setOpen(true);
         }
       })
       .catch(() => {});
+  }
+
+  useEffect(() => {
+    loadSession();
   }, [crossToken]);
+
+  // Polling suave quando o chat está aberto para receber respostas humanas imediatas
+  useEffect(() => {
+    if (!open) return;
+    const interval = setInterval(() => {
+      loadSession(true);
+    }, 4500);
+    return () => clearInterval(interval);
+  }, [open, crossToken]);
 
   useEffect(() => {
     if (open) {
@@ -63,69 +76,82 @@ export function UnifiedChatWidget({ crossToken }) {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2.5 rounded-full bg-zinc-900 px-5 py-3.5 text-sm font-bold text-white shadow-xl hover:bg-zinc-800 transition"
+          className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2.5 rounded-full bg-amber-400 px-5 py-3.5 text-sm font-black text-zinc-950 shadow-2xl hover:bg-amber-300 hover:scale-105 active:scale-95 transition cursor-pointer"
         >
-          <Sparkles className="h-4 w-4 text-amber-400" />
-          <span>Falar com a Maria (IA)</span>
+          <Utensils className="h-4 w-4" />
+          <span>Falar com Atendimento</span>
         </button>
       )}
 
       {open && (
-        <div className="fixed bottom-4 right-4 z-50 flex h-[540px] max-h-[85vh] w-[360px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-3xl border border-zinc-200 bg-white shadow-2xl">
+        <div className="fixed bottom-4 right-4 z-50 flex h-[560px] max-h-[85vh] w-[370px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-3xl border border-white/20 bg-zinc-950 text-zinc-100 shadow-2xl">
           {/* Header */}
-          <div className="bg-zinc-900 px-4 py-3.5 text-white flex items-center justify-between">
+          <div className="bg-zinc-900 border-b border-white/10 px-4 py-3.5 flex items-center justify-between">
             <div>
-              <div className="flex items-center gap-2 text-sm font-bold">
-                <Sparkles className="h-4 w-4 text-amber-400" />
-                Maria · Atendimento Unificado
+              <div className="flex items-center gap-2 text-sm font-extrabold text-white">
+                <Utensils className="h-4 w-4 text-amber-400" />
+                Atendimento Gastronômico
               </div>
-              <div className="text-[11px] text-zinc-300 mt-0.5">
-                Código: <span className="font-mono font-bold text-amber-300">{contact?.contact_code || '...'}</span>
+              <div className="text-[11px] text-zinc-400 mt-0.5">
+                Código: <span className="font-mono font-bold text-amber-400">{contact?.contact_code || '...'}</span>
                 {contact?.ig_username ? ` · IG @${contact.ig_username}` : ''}
               </div>
             </div>
             <button
               type="button"
               onClick={() => setOpen(false)}
-              className="rounded-full p-1 text-zinc-300 hover:bg-zinc-800"
+              className="rounded-full p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
             >
               <X className="h-5 w-5" />
             </button>
           </div>
 
+          {/* Banner de Atendimento Humano ou Bot */}
+          {contact?.bot_paused ? (
+            <div className="bg-amber-500/15 border-b border-amber-500/30 px-3.5 py-2 text-[11px] font-bold text-amber-300 flex items-center gap-2">
+              <UserCheck className="h-4 w-4 shrink-0 text-amber-400 animate-pulse" />
+              <span>Colaborador atendendo você ({contact.assigned_human || 'Equipe La Bella Tavola'})</span>
+            </div>
+          ) : (
+            <div className="bg-zinc-900/60 border-b border-white/5 px-3.5 py-1.5 text-[10px] text-zinc-400 flex items-center gap-1.5">
+              <Sparkles className="h-3 w-3 text-amber-400" />
+              <span>Atendente Virtual Maria ativa • Você pode pedir para falar com um humano a qualquer momento.</span>
+            </div>
+          )}
+
           {/* Banner vínculo Instagram */}
           {linkedFromSocial && (
-            <div className="bg-pink-50 border-b border-pink-200 px-3 py-2 text-[11px] font-semibold text-pink-900 flex items-center gap-1.5">
+            <div className="bg-pink-950/40 border-b border-pink-500/30 px-3.5 py-2 text-[11px] font-semibold text-pink-300 flex items-center gap-1.5">
               <Instagram className="h-3.5 w-3.5 shrink-0" />
               Conversa vinculada automaticamente ao seu Instagram!
             </div>
           )}
 
           {/* Mensagens */}
-          <div className="flex-1 overflow-y-auto bg-zinc-50 p-3.5 space-y-2.5">
+          <div className="flex-1 overflow-y-auto bg-zinc-900/40 p-4 space-y-3">
             {messages.map((m) => {
               const isUser = m.direction === 'in';
               const isSystem = m.direction === 'system';
               if (isSystem) {
                 return (
-                  <div key={m.id} className="text-center text-[11px] text-zinc-500 py-1">
+                  <div key={m.id} className="text-center text-[11px] text-zinc-400 bg-zinc-800/40 rounded-xl px-3 py-1.5 border border-white/5">
                     {m.body}
                   </div>
                 );
               }
               return (
                 <div key={m.id} className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}>
-                  <div className="mb-0.5 flex items-center gap-1 text-[10px] font-semibold text-zinc-400">
+                  <div className="mb-0.5 flex items-center gap-1 text-[10px] font-bold text-zinc-400">
                     <span>{m.sender_name || (isUser ? 'Você' : 'Maria')}</span>
-                    <span className="rounded bg-zinc-200 px-1 py-0.2 text-[9px] uppercase text-zinc-600">
+                    <span className="rounded bg-zinc-800 px-1 py-0.2 text-[9px] uppercase text-zinc-300">
                       {m.channel}
                     </span>
                   </div>
                   <div
-                    className={`max-w-[85%] whitespace-pre-line rounded-2xl px-3.5 py-2 text-xs leading-relaxed ${
+                    className={`max-w-[85%] whitespace-pre-line rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
                       isUser
-                        ? 'bg-zinc-900 text-white rounded-br-xs'
-                        : 'bg-white border border-zinc-200 text-zinc-800 rounded-bl-xs'
+                        ? 'bg-amber-400 text-zinc-950 font-medium rounded-br-xs'
+                        : 'bg-zinc-800 border border-white/10 text-zinc-100 rounded-bl-xs'
                     }`}
                   >
                     {m.body}
@@ -136,10 +162,10 @@ export function UnifiedChatWidget({ crossToken }) {
             <div ref={bottomRef} />
           </div>
 
-          {/* Ação cross-canal */}
+          {/* Link para o Instagram */}
           {igRefLink && (
-            <div className="border-t border-zinc-200 bg-zinc-50 px-3 py-2 flex items-center justify-between gap-2">
-              <span className="text-[11px] text-zinc-500">Quer testar no Direct?</span>
+            <div className="border-t border-white/10 bg-zinc-900 px-3.5 py-2 flex items-center justify-between gap-2">
+              <span className="text-[11px] text-zinc-400">Prefere falar pelo Direct?</span>
               <a
                 href={igRefLink}
                 target="_blank"
@@ -153,19 +179,19 @@ export function UnifiedChatWidget({ crossToken }) {
             </div>
           )}
 
-          {/* Input */}
-          <form onSubmit={handleSend} className="border-t border-zinc-200 bg-white p-2.5 flex gap-2">
+          {/* Input de Mensagem */}
+          <form onSubmit={handleSend} className="border-t border-white/10 bg-zinc-950 p-3 flex gap-2">
             <input
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Pergunte sobre produtos ou pedidos..."
-              className="flex-1 rounded-full border border-zinc-300 bg-zinc-50 px-3.5 py-2 text-xs focus:border-zinc-900 focus:bg-white focus:outline-none"
+              placeholder="Digite sua dúvida ou mensagem..."
+              className="flex-1 rounded-full border border-white/15 bg-zinc-900 px-4 py-2 text-xs text-white placeholder:text-zinc-500 focus:border-amber-400 focus:bg-zinc-800 focus:outline-none"
             />
             <button
               type="submit"
               disabled={sending}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-zinc-900 text-white hover:bg-zinc-800 disabled:opacity-50"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-amber-400 text-zinc-950 hover:bg-amber-300 disabled:opacity-50 cursor-pointer shadow"
             >
               <Send className="h-4 w-4" />
             </button>

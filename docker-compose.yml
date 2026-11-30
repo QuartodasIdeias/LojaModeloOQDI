@@ -1,25 +1,21 @@
 services:
-  lojamodelo-web:
+  lojamodelo-food:
     build: .
-    container_name: lojamodelo-platform
+    container_name: lojamodelo-food-platform
     restart: unless-stopped
+    ports:
+      - "3090:3090"
     env_file:
       - .env
     volumes:
       - ./data:/app/data
       - ./public/media:/app/public/media
     mem_limit: 512m
-    cpus: 0.5
-    networks:
-      - n8n_default
+    cpus: 1.0
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.lojamodelo.rule=Host(`lojamodelo.srv1266989.hstgr.cloud`)"
-      - "traefik.http.routers.lojamodelo.entrypoints=websecure"
-      - "traefik.http.routers.lojamodelo.tls=true"
-      - "traefik.http.routers.lojamodelo.tls.certresolver=mytlschallenge"
-      - "traefik.http.services.lojamodelo.loadbalancer.server.port=3090"
-
-networks:
-  n8n_default:
-    external: true
+      - "traefik.http.routers.lojamodelo-food.rule=Host(`lojamodelo.srv1266989.hstgr.cloud`)"
+      - "traefik.http.routers.lojamodelo-food.entrypoints=websecure"
+      - "traefik.http.routers.lojamodelo-food.tls=true"
+      - "traefik.http.routers.lojamodelo-food.tls.certresolver=mytlschallenge"
+      - "traefik.http.services.lojamodelo-food.loadbalancer.server.port=3090"

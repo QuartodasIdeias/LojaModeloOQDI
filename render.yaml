@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: loja-modelo-oqdi
+    name: lojamodelo-gastro
     runtime: docker
     plan: free
     healthCheckPath: /api/public/bootstrap
@@ -11,11 +11,19 @@ services:
         value: 3090
       - key: DEMO_MODE
         value: "true"
+      - key: STORE_NAME
+        value: "La Bella Tavola · Gastronomia & Delivery"
+      - key: STORE_TAGLINE
+        value: "Cardápio artesanal inspirado no iFood, feito com amor e ingredientes frescos"
       - key: WHATSAPP_QUARTODASIDEIAS
         value: "558179050217"
       - key: INSTAGRAM_HANDLE
-        value: lojamodelooqdi
+        value: labellatavolamodelo
       - key: LINK_SIGNING_SECRET
         generateValue: true
       - key: N8N_WEBHOOK_SECRET
         generateValue: true
+      - key: ADMIN_EMAIL
+        value: oquartodasideias@gmail.com
+      - key: ADMIN_INITIAL_PASSWORD
+        value: Quarto@2026!

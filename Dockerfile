@@ -1,4 +1,4 @@
-FROM node:24-alpine
+FROM node:22-alpine
 
 WORKDIR /app
 
@@ -13,4 +13,4 @@ ENV PORT=3090
 
 EXPOSE 3090
 
-CMD ["node", "server/index.js"]
+CMD ["node", "--experimental-sqlite", "server/index.js"]

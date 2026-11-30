@@ -2,35 +2,22 @@ import crypto from 'node:crypto';
 import QRCode from 'qrcode';
 import { sanitizeText } from './security.js';
 
-export function calculateShippingDemo(cepRaw, subtotalCents, freeShippingMinCents = 29900) {
-  const cep = String(cepRaw || '').replace(/\D/g, '');
-  if (cep.length !== 8) {
-    throw new Error('Informe um CEP válido com 8 dígitos.');
-  }
-  const regionDigit = Number(cep[0]);
-  const basePac = 1690 + regionDigit * 180;
-  const baseSedex = 3290 + regionDigit * 260;
+export function calculateShippingDemo(cepRaw, subtotalCents, freeShippingMinCents = 8000) {
   const isFree = Number(subtotalCents) >= Number(freeShippingMinCents);
+  const baseDeliveryFee = 790; // R$ 7,90 padrão de delivery de restaurante
 
   return [
     {
-      id: 'pac_demo',
-      name: 'PAC Correios (Simulado)',
-      days: `${4 + (regionDigit % 4)} a ${7 + (regionDigit % 4)} dias úteis`,
-      price_cents: isFree ? 0 : basePac,
+      id: 'delivery_express',
+      name: 'Delivery Especial (Entrega Rápida)',
+      days: '30 a 45 minutos (estimado)',
+      price_cents: isFree ? 0 : baseDeliveryFee,
       free: isFree
     },
     {
-      id: 'sedex_demo',
-      name: 'SEDEX Expresso (Simulado)',
-      days: `${1 + (regionDigit % 2)} a ${3 + (regionDigit % 2)} dias úteis`,
-      price_cents: baseSedex,
-      free: false
-    },
-    {
-      id: 'retirada_demo',
-      name: 'Retirada na Loja (Simulado)',
-      days: 'Disponível em 2 horas (simulação)',
+      id: 'retirada_balcao',
+      name: 'Retirada no Balcão / Take Away',
+      days: 'Pronto em 20 a 25 minutos',
       price_cents: 0,
       free: true
     }
@@ -40,11 +27,11 @@ export function calculateShippingDemo(cepRaw, subtotalCents, freeShippingMinCent
 export async function createDemoOrder(db, payload, siteUrl) {
   const items = Array.isArray(payload.items) ? payload.items : [];
   if (items.length === 0) {
-    throw new Error('O carrinho está vazio.');
+    throw new Error('O pedido está vazio. Selecione itens do cardápio.');
   }
 
   const getProduct = db.prepare(`
-    SELECT p.id, p.slug, p.sku, p.name, p.price_cents, p.stock,
+    SELECT p.id, p.slug, p.sku, p.name, p.price_cents, p.stock, p.prep_time_minutes,
       (SELECT url FROM product_images WHERE product_id = p.id ORDER BY sort_order ASC LIMIT 1) AS image_url
     FROM products p
     WHERE p.id = ? AND p.active = 1
@@ -52,23 +39,30 @@ export async function createDemoOrder(db, payload, siteUrl) {
 
   const resolvedItems = [];
   let subtotalCents = 0;
+  let maxPrepTime = 20;
 
   for (const item of items) {
     const qty = Math.max(1, Math.min(20, Number.parseInt(item.quantity, 10) || 1));
     const prod = getProduct.get(Number(item.productId));
-    if (!prod) throw new Error('Um dos produtos do carrinho não está mais disponível.');
+    if (!prod) throw new Error('Um dos pratos selecionados não está mais disponível no cardápio.');
+    
     subtotalCents += prod.price_cents * qty;
+    if (prod.prep_time_minutes && prod.prep_time_minutes > maxPrepTime) {
+      maxPrepTime = prod.prep_time_minutes;
+    }
+
     resolvedItems.push({
       product_id: prod.id,
       sku: prod.sku,
       name: prod.name,
       unit_price_cents: prod.price_cents,
       quantity: qty,
+      selected_options: sanitizeText(item.selectedOptions || item.notes || '', 300),
       image_url: prod.image_url || ''
     });
   }
 
-  // Cupom
+  // Cupom de desconto
   let discountCents = 0;
   let couponCode = '';
   if (payload.couponCode) {
@@ -84,13 +78,18 @@ export async function createDemoOrder(db, payload, siteUrl) {
     }
   }
 
-  // Frete simulado
+  // Entrega / Retirada
   let shippingCents = 0;
-  let shippingMethod = 'Retirada na Loja (Simulado)';
+  let shippingMethod = 'Delivery Especial (Entrega Rápida)';
+  const deliveryType = payload.shippingMethodId === 'retirada_balcao' ? 'retirada' : 'delivery';
   const cepClean = String(payload.shippingCep || '').replace(/\D/g, '');
-  if (cepClean.length === 8) {
+
+  if (deliveryType === 'retirada') {
+    shippingCents = 0;
+    shippingMethod = 'Retirada no Balcão / Take Away';
+  } else {
     const settingRow = db.prepare("SELECT value FROM store_settings WHERE key = 'free_shipping_min_cents'").get();
-    const freeMin = Number(settingRow?.value || 29900);
+    const freeMin = Number(settingRow?.value || 8000);
     const quotes = calculateShippingDemo(cepClean, subtotalCents, freeMin);
     const chosen = quotes.find((q) => q.id === payload.shippingMethodId) || quotes[0];
     shippingCents = chosen.price_cents;
@@ -98,62 +97,91 @@ export async function createDemoOrder(db, payload, siteUrl) {
   }
 
   const totalCents = Math.max(0, subtotalCents - discountCents + shippingCents);
-  const orderCode = `LM-${crypto.randomInt(100000, 999999)}`;
+  const orderCode = `LMG-${crypto.randomInt(100000, 999999)}`;
   const cleanSiteUrl = String(siteUrl || 'http://localhost:3090').replace(/\/+$/, '');
-  // O QR Code NUNCA é um payload Pix real; aponta para a página de aviso de modelo da própria loja!
+
+  // URL de rastreamento do cliente
+  const trackingUrl = `${cleanSiteUrl}/rastreio/${orderCode}`;
   const demoQrUrl = `${cleanSiteUrl}/demo/pagamento/${orderCode}`;
-  const qrDataUrl = await QRCode.toDataURL(demoQrUrl, {
+  const qrDataUrl = await QRCode.toDataURL(trackingUrl, {
     width: 280,
     margin: 2,
-    color: { dark: '#0f172a', light: '#ffffff' }
+    color: { dark: '#18181b', light: '#ffffff' }
   });
 
-  const paymentMethod = ['pix_demo', 'cartao_demo', 'boleto_demo'].includes(payload.paymentMethod)
+  const paymentMethod = ['pix_demo', 'cartao_demo', 'dinheiro_demo'].includes(payload.paymentMethod)
     ? payload.paymentMethod
     : 'pix_demo';
 
+  const initialStatus = 'recebido';
   const now = Date.now();
+  const customerNotes = sanitizeText(payload.notes || '', 300);
+
   const info = db.prepare(`
     INSERT INTO orders (
       order_code, is_demo, customer_name, customer_email, customer_phone, customer_cpf,
       shipping_cep, shipping_address, shipping_method, shipping_cents,
+      delivery_type, estimated_prep_minutes, notes,
       coupon_code, discount_cents, subtotal_cents, total_cents,
-      payment_method, payment_status, order_status, demo_qr_url, unified_contact_id,
+      payment_method, payment_status, order_status, demo_qr_url, tracking_code, unified_contact_id,
       created_at, updated_at
-    ) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     orderCode,
-    sanitizeText(payload.customerName || 'Cliente Demonstração', 120),
-    sanitizeText(payload.customerEmail || 'demo@lojamodelo.com.br', 120),
+    sanitizeText(payload.customerName || 'Cliente Gastrô', 120),
+    sanitizeText(payload.customerEmail || 'cliente@lojamodelo.com.br', 120),
     sanitizeText(payload.customerPhone || '', 40),
     sanitizeText(payload.customerCpf || '000.000.000-00', 20),
     cepClean,
-    sanitizeText(payload.shippingAddress || 'Endereço demonstrativo', 240),
+    sanitizeText(payload.shippingAddress || 'Endereço de Entrega (Demonstração)', 240),
     shippingMethod,
     shippingCents,
+    deliveryType,
+    maxPrepTime,
+    customerNotes,
     couponCode,
     discountCents,
     subtotalCents,
     totalCents,
     paymentMethod,
     paymentMethod === 'cartao_demo' ? 'demo_simulado_aprovado' : 'demo_aguardando',
-    paymentMethod === 'cartao_demo' ? 'pago_simulado' : 'aguardando_demonstracao',
+    initialStatus,
     demoQrUrl,
+    orderCode,
     payload.unifiedContactId ? Number(payload.unifiedContactId) : null,
     now,
     now
   );
 
+  const orderId = Number(info.lastInsertRowid);
+
+  // Insere itens do pedido com as opções de customização gastronômicas
   const insertItem = db.prepare(`
-    INSERT INTO order_items (order_id, product_id, sku, name, unit_price_cents, quantity, image_url)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO order_items (order_id, product_id, sku, name, unit_price_cents, quantity, selected_options, image_url)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `);
+
   for (const it of resolvedItems) {
-    insertItem.run(info.lastInsertRowid, it.product_id, it.sku, it.name, it.unit_price_cents, it.quantity, it.image_url);
+    insertItem.run(
+      orderId,
+      it.product_id,
+      it.sku,
+      it.name,
+      it.unit_price_cents,
+      it.quantity,
+      it.selected_options || '',
+      it.image_url
+    );
   }
 
+  // Primeiro registro no histórico do pedido
+  db.prepare(`
+    INSERT INTO order_status_history (order_id, status, notes, updated_by, created_at)
+    VALUES (?, 'recebido', 'Pedido registrado na cozinha e aguardando confirmação do Chef.', 'Sistema', ?)
+  `).run(orderId, now);
+
   return {
-    id: Number(info.lastInsertRowid),
+    id: orderId,
     order_code: orderCode,
     is_demo: true,
     subtotal_cents: subtotalCents,
@@ -161,9 +189,14 @@ export async function createDemoOrder(db, payload, siteUrl) {
     shipping_cents: shippingCents,
     total_cents: totalCents,
     shipping_method: shippingMethod,
+    delivery_type: deliveryType,
+    estimated_prep_minutes: maxPrepTime,
+    notes: customerNotes,
     payment_method: paymentMethod,
     payment_status: paymentMethod === 'cartao_demo' ? 'demo_simulado_aprovado' : 'demo_aguardando',
+    order_status: initialStatus,
     demo_qr_url: demoQrUrl,
+    tracking_url: trackingUrl,
     qr_data_url: qrDataUrl,
     items: resolvedItems
   };
