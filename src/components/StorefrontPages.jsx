@@ -116,17 +116,17 @@ export function HomeAndCatalogPage({
           <div className="absolute inset-0 bg-gradient-to-t from-[#362417]/80 via-[#2D2E32]/25 to-transparent" />
         </div>
 
-        <div className="relative px-5 pb-5 pt-0 -mt-10 sm:-mt-12">
-          <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
-            <div className="flex items-end gap-4">
-              <div className="relative flex h-18 w-18 sm:h-20 sm:w-20 shrink-0 items-center justify-center rounded-2xl border-4 border-[#FAF8F5] bg-gradient-to-br from-[#5E3A22] to-[#3A2416] text-[#F5EDE2] font-black shadow-lg text-2xl">
+        <div className="relative px-5 pb-5 pt-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div className="flex items-center gap-4">
+              <div className="relative -mt-12 sm:-mt-14 flex h-18 w-18 sm:h-20 sm:w-20 shrink-0 items-center justify-center rounded-2xl border-4 border-[#FAF8F5] bg-gradient-to-br from-[#5E3A22] to-[#3A2416] text-[#F5EDE2] font-black shadow-lg text-2xl">
                 🍽️
                 <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-white font-black text-[10px] ring-2 ring-[#FAF8F5]" title="Verificado">
                   ✓
                 </span>
               </div>
 
-              <div className="pt-2">
+              <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#2A221B]">
                     La Bella Tavola

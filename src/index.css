@@ -25,18 +25,21 @@
 
 /* Superfície madeira nobre + aço escuro (Walnut & Brushed Graphite) */
 .surface-wood-steel {
-  background: linear-gradient(125deg, #2F3136 0%, #3E2D22 52%, #593922 100%);
+  background-color: #3A2A1F;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.035) 0px,
+      rgba(255, 255, 255, 0.035) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    linear-gradient(125deg, #2F3136 0%, #3E2D22 52%, #593922 100%);
 }
 
-/* Textura sutil de aço escovado horizontal */
+/* Textura sutil de aço escovado (sem sobrescrever surface-wood-steel) */
 .brushed-sheen {
-  background-image: repeating-linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0.04) 0px,
-    rgba(255, 255, 255, 0.04) 1px,
-    transparent 1px,
-    transparent 3px
-  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 .no-scrollbar::-webkit-scrollbar {
