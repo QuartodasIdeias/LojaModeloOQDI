@@ -71,6 +71,7 @@ function initSchema(db) {
       ingredients TEXT DEFAULT '',
       dietary_tags TEXT DEFAULT '[]',
       customization_options TEXT DEFAULT '[]',
+      video_url TEXT DEFAULT '',
       weight_grams INTEGER NOT NULL DEFAULT 500,
       height_cm INTEGER NOT NULL DEFAULT 12,
       width_cm INTEGER NOT NULL DEFAULT 18,
@@ -169,8 +170,13 @@ function initSchema(db) {
     CREATE TABLE IF NOT EXISTS social_posts (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       platforms TEXT NOT NULL DEFAULT '["instagram","facebook"]',
+      format TEXT NOT NULL DEFAULT 'feed_post',
+      post_type TEXT NOT NULL DEFAULT 'destaque_chef',
+      product_id INTEGER DEFAULT NULL,
+      media_type TEXT NOT NULL DEFAULT 'image',
       caption TEXT NOT NULL,
       media_url TEXT NOT NULL,
+      scheduled_for TEXT DEFAULT '',
       status TEXT NOT NULL DEFAULT 'published',
       external_post_ids TEXT DEFAULT '{}',
       error_message TEXT DEFAULT '',
@@ -263,6 +269,26 @@ function initSchema(db) {
   }
   if (!prodCols.includes('customization_options')) {
     db.exec("ALTER TABLE products ADD COLUMN customization_options TEXT DEFAULT '[]';");
+  }
+  if (!prodCols.includes('video_url')) {
+    db.exec("ALTER TABLE products ADD COLUMN video_url TEXT DEFAULT '';");
+  }
+
+  const spCols = db.prepare("PRAGMA table_info(social_posts)").all().map((c) => c.name);
+  if (!spCols.includes('format')) {
+    db.exec("ALTER TABLE social_posts ADD COLUMN format TEXT NOT NULL DEFAULT 'feed_post';");
+  }
+  if (!spCols.includes('post_type')) {
+    db.exec("ALTER TABLE social_posts ADD COLUMN post_type TEXT NOT NULL DEFAULT 'destaque_chef';");
+  }
+  if (!spCols.includes('product_id')) {
+    db.exec('ALTER TABLE social_posts ADD COLUMN product_id INTEGER DEFAULT NULL;');
+  }
+  if (!spCols.includes('media_type')) {
+    db.exec("ALTER TABLE social_posts ADD COLUMN media_type TEXT NOT NULL DEFAULT 'image';");
+  }
+  if (!spCols.includes('scheduled_for')) {
+    db.exec("ALTER TABLE social_posts ADD COLUMN scheduled_for TEXT DEFAULT '';");
   }
 
   const orderCols = db.prepare("PRAGMA table_info(orders)").all().map((c) => c.name);
@@ -425,10 +451,10 @@ function seedDefaults(db) {
           INSERT OR IGNORE INTO products (
             slug, sku, name, brand, category_slug, short_description, description_html,
             original_price_cents, price_cents, cost_cents, stock,
-            prep_time_minutes, portion_size, ingredients, dietary_tags, customization_options,
+            prep_time_minutes, portion_size, ingredients, dietary_tags, customization_options, video_url,
             weight_grams, height_cm, width_cm, length_cm,
             active, featured, source_url, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `);
 
         const getProdId = db.prepare('SELECT id FROM products WHERE slug = ?');
@@ -452,6 +478,7 @@ function seedDefaults(db) {
             p.ingredients || '',
             typeof p.dietary_tags === 'string' ? p.dietary_tags : JSON.stringify(p.dietary_tags || []),
             typeof p.customization_options === 'string' ? p.customization_options : JSON.stringify(p.customization_options || []),
+            p.video_url || '',
             p.weight_grams || 450,
             p.height_cm || 10,
             p.width_cm || 15,

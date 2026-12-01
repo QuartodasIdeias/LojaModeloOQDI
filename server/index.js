@@ -26,6 +26,17 @@ import {
 } from './contacts.js';
 import { calculateShippingDemo, createDemoOrder } from './orders.js';
 import { buildFinanceCsv, getFinanceDashboard, registerInventoryMovement } from './finance.js';
+import {
+  SOCIALBOT_CRITERIA,
+  SOCIALBOT_FORMATS,
+  SOCIALBOT_POST_TYPES,
+  SOCIALBOT_TONES,
+  WEEKDAYS,
+  generateSocialbotQueue,
+  getSocialbotConfig,
+  publishSocialPostRecord,
+  saveSocialbotConfig
+} from './socialbot.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.join(__dirname, '..');
@@ -692,6 +703,135 @@ export function createApp(customDbPath) {
     });
   });
 
+  // ===== Socialbot — Central de Comandos & Automação de Postagens =====
+  app.get('/api/admin/socialbot/config', requireManagerOrAdmin, (_req, res) => {
+    const config = getSocialbotConfig(db);
+    const queue = db.prepare(`
+      SELECT sp.*, p.name AS product_name, p.slug AS product_slug, p.video_url AS product_video_url
+      FROM social_posts sp
+      LEFT JOIN products p ON p.id = sp.product_id
+      WHERE sp.status = 'queued'
+      ORDER BY sp.id ASC
+      LIMIT 30
+    `).all();
+    const recentPosts = db.prepare(`
+      SELECT sp.*, p.name AS product_name, p.slug AS product_slug
+      FROM social_posts sp
+      LEFT JOIN products p ON p.id = sp.product_id
+      WHERE sp.status != 'queued'
+      ORDER BY sp.created_at DESC
+      LIMIT 30
+    `).all();
+    const productsWithVideo = db.prepare("SELECT COUNT(*) AS c FROM products WHERE active = 1 AND video_url != ''").get().c;
+    const totalActiveProducts = db.prepare('SELECT COUNT(*) AS c FROM products WHERE active = 1').get().c;
+
+    res.json({
+      config,
+      options: {
+        criteria: SOCIALBOT_CRITERIA,
+        postTypes: SOCIALBOT_POST_TYPES,
+        formats: SOCIALBOT_FORMATS,
+        tones: SOCIALBOT_TONES,
+        weekdays: WEEKDAYS
+      },
+      queue,
+      recentPosts,
+      stats: {
+        queuedCount: queue.length,
+        publishedCount: recentPosts.length,
+        productsWithVideo,
+        totalActiveProducts
+      }
+    });
+  });
+
+  app.put('/api/admin/socialbot/config', requireManagerOrAdmin, (req, res) => {
+    const saved = saveSocialbotConfig(db, req.body || {});
+    if (process.env.N8N_EVENT_WEBHOOK_URL) {
+      fetch(process.env.N8N_EVENT_WEBHOOK_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-n8n-secret': N8N_WEBHOOK_SECRET },
+        body: JSON.stringify({ event: 'socialbot_config_updated', config: saved })
+      }).catch(() => {});
+    }
+    res.json({ config: saved, message: 'Regras do Socialbot salvas com sucesso!' });
+  });
+
+  app.post('/api/admin/socialbot/generate-queue', requireManagerOrAdmin, (req, res) => {
+    const baseOrigin = `${req.headers['x-forwarded-proto'] || req.protocol}://${req.get('host')}` || SITE_URL;
+    const count = req.body?.count ? Number(req.body.count) : null;
+    const result = generateSocialbotQueue(db, req.user.name, baseOrigin, count);
+    res.status(201).json({
+      ...result,
+      message: `${result.generated.length} postagem(ns) planejadas automaticamente pelo Socialbot!`
+    });
+  });
+
+  app.post('/api/admin/socialbot/dispatch/:id', requireManagerOrAdmin, async (req, res) => {
+    const idParam = req.params.id;
+    let postRow = null;
+    if (idParam === 'next') {
+      postRow = db.prepare("SELECT * FROM social_posts WHERE status = 'queued' ORDER BY id ASC LIMIT 1").get();
+      if (!postRow) {
+        const baseOrigin = `${req.headers['x-forwarded-proto'] || req.protocol}://${req.get('host')}` || SITE_URL;
+        const { generated } = generateSocialbotQueue(db, req.user.name, baseOrigin, 1);
+        postRow = generated[0] || null;
+      }
+    } else {
+      postRow = db.prepare('SELECT * FROM social_posts WHERE id = ?').get(Number(idParam));
+    }
+
+    if (!postRow) {
+      return res.status(404).json({ error: 'Nenhuma postagem encontrada na fila do Socialbot.' });
+    }
+
+    const updated = await publishSocialPostRecord(db, postRow, {
+      n8nEventUrl: process.env.N8N_EVENT_WEBHOOK_URL || '',
+      n8nSecret: N8N_WEBHOOK_SECRET
+    });
+
+    res.json({
+      post: updated,
+      message: updated.status === 'published'
+        ? `Post #${updated.id} (${updated.format.toUpperCase()}) disparado com sucesso pelo Socialbot!`
+        : (updated.status === 'simulated'
+          ? `Post #${updated.id} (${updated.format.toUpperCase()}) executado em modo demonstração pelo Socialbot!`
+          : `Falha ao disparar post: ${updated.error_message}`)
+    });
+  });
+
+  app.delete('/api/admin/socialbot/posts/:id', requireManagerOrAdmin, (req, res) => {
+    db.prepare('DELETE FROM social_posts WHERE id = ?').run(Number(req.params.id));
+    res.json({ ok: true });
+  });
+
+  // Endpoints do Socialbot para integração direta com n8n
+  app.get('/api/integrations/n8n/socialbot-config', requireN8nSecret, (_req, res) => {
+    const config = getSocialbotConfig(db);
+    res.json({ config });
+  });
+
+  app.post('/api/integrations/n8n/socialbot-next-post', requireN8nSecret, (req, res) => {
+    const config = getSocialbotConfig(db);
+    if (!config.enabled) {
+      return res.json({ enabled: false, post: null, message: 'Socialbot pausado no painel administrativo.' });
+    }
+    let next = db.prepare(`
+      SELECT sp.*, p.name AS product_name, p.slug AS product_slug, p.video_url AS product_video_url
+      FROM social_posts sp
+      LEFT JOIN products p ON p.id = sp.product_id
+      WHERE sp.status = 'queued'
+      ORDER BY sp.id ASC
+      LIMIT 1
+    `).get();
+
+    if (!next) {
+      const { generated } = generateSocialbotQueue(db, 'n8n-cron', SITE_URL, 1);
+      next = generated[0] || null;
+    }
+    res.json({ enabled: true, config, post: next });
+  });
+
   // ===== Chat Unificado & Assumir Atendimento (Human Handover) =====
   app.get('/api/chat/session', (req, res) => {
     let sid = req.cookies?.lm_site_sid;
@@ -909,7 +1049,7 @@ export function createApp(customDbPath) {
     const products = db.prepare(`
       SELECT p.id, p.slug, p.sku, p.name, p.brand, p.category_slug, c.name AS category_name,
         p.short_description, p.original_price_cents, p.price_cents, p.stock, p.prep_time_minutes, p.portion_size,
-        p.ingredients, p.dietary_tags, p.active, p.updated_at,
+        p.ingredients, p.dietary_tags, p.video_url, p.active, p.updated_at,
         (SELECT url FROM product_images WHERE product_id = p.id ORDER BY sort_order ASC LIMIT 1) AS image_url
       FROM products p
       LEFT JOIN categories c ON c.slug = p.category_slug
@@ -1008,6 +1148,7 @@ export function createApp(customDbPath) {
     const customizationOptions = typeof req.body?.customization_options === 'string'
       ? req.body.customization_options
       : JSON.stringify(Array.isArray(req.body?.customization_options) ? req.body.customization_options : []);
+    const videoUrl = sanitizeText(req.body?.video_url || '', 600);
 
     const featured = req.body?.featured ? 1 : 0;
     const now = Date.now();
@@ -1019,13 +1160,13 @@ export function createApp(customDbPath) {
       INSERT INTO products (
         slug, sku, name, brand, category_slug, short_description, description_html,
         original_price_cents, price_cents, cost_cents, stock,
-        prep_time_minutes, portion_size, ingredients, dietary_tags, customization_options,
+        prep_time_minutes, portion_size, ingredients, dietary_tags, customization_options, video_url,
         active, featured, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
     `).run(
       slug, sku, name, brand, categorySlug, shortDesc, descHtml,
       origCents, priceCents, costCents, stock,
-      prepTimeMinutes, portionSize, ingredients, dietaryTags, customizationOptions,
+      prepTimeMinutes, portionSize, ingredients, dietaryTags, customizationOptions, videoUrl,
       featured, now, now
     );
 
@@ -1058,6 +1199,7 @@ export function createApp(customDbPath) {
     const portionSize = sanitizeText(req.body?.portion_size ?? prod.portion_size, 100);
     const ingredients = sanitizeText(req.body?.ingredients ?? prod.ingredients, 1000);
     const dietaryTags = req.body?.dietary_tags ? (typeof req.body.dietary_tags === 'string' ? req.body.dietary_tags : JSON.stringify(req.body.dietary_tags)) : prod.dietary_tags;
+    const videoUrl = req.body?.video_url !== undefined ? sanitizeText(req.body.video_url, 600) : (prod.video_url || '');
     const active = req.body?.active !== undefined ? (req.body.active ? 1 : 0) : prod.active;
     const featured = req.body?.featured !== undefined ? (req.body.featured ? 1 : 0) : prod.featured;
 
@@ -1065,13 +1207,13 @@ export function createApp(customDbPath) {
       UPDATE products
       SET name = ?, sku = ?, brand = ?, category_slug = ?, short_description = ?,
           original_price_cents = ?, price_cents = ?, cost_cents = ?, stock = ?,
-          prep_time_minutes = ?, portion_size = ?, ingredients = ?, dietary_tags = ?,
+          prep_time_minutes = ?, portion_size = ?, ingredients = ?, dietary_tags = ?, video_url = ?,
           active = ?, featured = ?, updated_at = ?
       WHERE id = ?
     `).run(
       name, sku, brand, categorySlug, shortDesc,
       origCents, priceCents, costCents, stock,
-      prepTimeMinutes, portionSize, ingredients, dietaryTags,
+      prepTimeMinutes, portionSize, ingredients, dietaryTags, videoUrl,
       active, featured, Date.now(), id
     );
 

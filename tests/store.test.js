@@ -150,6 +150,59 @@ test('Fluxo Completo Gastrô: Catálogo de Comida, Banners Pré-determinados, Ra
     assert.equal(newUserData.user.role, 'gerencia_2');
     assert.ok(newUserData.user.role_label.includes('Cozinha'));
 
+    // 9. Comandos do Socialbot (Quantidade, Critérios, Horários, Tipos e Modelos Feed/Story/Reels)
+    const sbSaveRes = await fetch(`${baseUrl}/api/admin/socialbot/config`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', cookie: loginCookie },
+      body: JSON.stringify({
+        enabled: true,
+        posts_per_day: 3,
+        posts_per_week: 21,
+        active_days: ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom'],
+        post_schedules: ['11:30', '18:00', '20:30'],
+        selection_criteria: 'featured_first',
+        post_types: ['destaque_chef', 'promocao', 'bastidores'],
+        preferred_formats: ['feed_post', 'story', 'reels'],
+        auto_reels_when_video: true,
+        platforms: ['instagram', 'facebook'],
+        tone_of_voice: 'apetitoso_gourmet'
+      })
+    });
+    assert.equal(sbSaveRes.status, 200);
+    const sbSaved = await sbSaveRes.json();
+    assert.equal(sbSaved.config.posts_per_day, 3);
+    assert.deepEqual(sbSaved.config.post_schedules, ['11:30', '18:00', '20:30']);
+
+    // Gera fila do Socialbot e valida Reels automático para pratos com vídeo
+    const sbQueueRes = await fetch(`${baseUrl}/api/admin/socialbot/generate-queue`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie: loginCookie },
+      body: JSON.stringify({ count: 4 })
+    });
+    assert.equal(sbQueueRes.status, 201);
+    const sbQueue = await sbQueueRes.json();
+    assert.equal(sbQueue.generated.length, 4);
+    const hasAutoReels = sbQueue.generated.some((p) => p.format === 'reels' && p.media_type === 'video');
+    assert.ok(hasAutoReels, 'Prato com vídeo cadastrado deve ser promovido automaticamente para Reels');
+
+    // Dispara o próximo post da fila do Socialbot
+    const sbDispatchRes = await fetch(`${baseUrl}/api/admin/socialbot/dispatch/next`, {
+      method: 'POST',
+      headers: { cookie: loginCookie }
+    });
+    assert.equal(sbDispatchRes.status, 200);
+    const sbDispatched = await sbDispatchRes.json();
+    assert.ok(['published', 'simulated'].includes(sbDispatched.post.status));
+
+    // Endpoint de integração n8n do Socialbot
+    const n8nSecret = process.env.N8N_WEBHOOK_SECRET || 'dev_n8n_secret_lojamodelo';
+    const n8nCfgRes = await fetch(`${baseUrl}/api/integrations/n8n/socialbot-config`, {
+      headers: { 'x-n8n-secret': n8nSecret }
+    });
+    assert.equal(n8nCfgRes.status, 200);
+    const n8nCfg = await n8nCfgRes.json();
+    assert.equal(n8nCfg.config.posts_per_day, 3);
+
   } finally {
     server.close();
   }

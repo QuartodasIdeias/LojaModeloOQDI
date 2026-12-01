@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   Bike,
+  Bot,
   Boxes,
   CheckCircle2,
   ChefHat,
@@ -41,6 +42,7 @@ import {
   X
 } from 'lucide-react';
 import { apiRequest, formatCurrency } from '../lib/api.js';
+import { SocialbotPanel } from './SocialbotPanel.jsx';
 
 function centsFromReaisInput(val) {
   const num = Number.parseFloat(String(val || '0').replace(',', '.'));
@@ -102,6 +104,7 @@ export function AdminDashboard({ onNavigate }) {
     ingredients: '',
     dietary_tags: 'Artesanal, Favorito do Chef',
     image_url: '',
+    video_url: '',
     short_description: '',
     featured: true
   });
@@ -399,6 +402,7 @@ export function AdminDashboard({ onNavigate }) {
         ingredients: prodForm.ingredients,
         dietary_tags: tagsArray,
         image_url: prodForm.image_url,
+        video_url: prodForm.video_url || '',
         short_description: prodForm.short_description,
         featured: prodForm.featured
       };
@@ -680,6 +684,7 @@ export function AdminDashboard({ onNavigate }) {
           { id: 'orders', label: '📦 Todos os Pedidos', icon: ShoppingBag },
           { id: 'products', label: '🍽️ Cardápio & Pratos', icon: Utensils },
           { id: 'banners', label: '🖼️ Banners & Vídeos (Slots Fixos)', icon: ImageIcon },
+          { id: 'socialbot', label: '🤖 Comandos Socialbot', icon: Bot },
           { id: 'social', label: '📱 Redes Sociais (Meta / IG & FB)', icon: Instagram },
           { id: 'chat', label: '💬 Atendimento Unificado', icon: MessageCircle },
           { id: 'users', label: '👥 Hierarquia & Equipe', icon: Users },
@@ -705,6 +710,16 @@ export function AdminDashboard({ onNavigate }) {
           );
         })}
       </div>
+
+      {/* ========================================================
+          ABA: COMANDOS DO SOCIALBOT (AUTOMAÇÃO DE POSTS/STORIES/REELS)
+          ======================================================== */}
+      {tab === 'socialbot' && (
+        <SocialbotPanel
+          categories={overview?.categories || []}
+          onNotify={notify}
+        />
+      )}
 
       {/* ========================================================
           ABA 1: KDS (KITCHEN DISPLAY SYSTEM / TELA DE PRODUÇÃO)
@@ -920,6 +935,7 @@ export function AdminDashboard({ onNavigate }) {
                   ingredients: '',
                   dietary_tags: 'Artesanal, Favorito do Chef',
                   image_url: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=800&q=80',
+                  video_url: '',
                   short_description: '',
                   featured: true
                 });
@@ -954,6 +970,11 @@ export function AdminDashboard({ onNavigate }) {
                         {p.category_slug}
                       </span>
                       <span className="text-xs text-zinc-400">⏱️ {p.prep_time_minutes || 20} min</span>
+                      {p.video_url && (
+                        <span className="rounded-full bg-pink-500/20 border border-pink-500/30 px-2 py-0.5 text-[10px] font-bold text-pink-300">
+                          🎬 Reels
+                        </span>
+                      )}
                     </div>
                     <h3 className="font-bold text-base text-white mt-1 line-clamp-1">{p.name}</h3>
                     <p className="text-xs text-zinc-400 line-clamp-2 mt-0.5">{p.short_description}</p>
@@ -986,6 +1007,7 @@ export function AdminDashboard({ onNavigate }) {
                         ingredients: p.ingredients || '',
                         dietary_tags: Array.isArray(p.dietary_tags) ? p.dietary_tags.join(', ') : (p.dietary_tags || ''),
                         image_url: p.image_url || '',
+                        video_url: p.video_url || '',
                         short_description: p.short_description || '',
                         featured: Boolean(p.featured)
                       });
@@ -2031,6 +2053,20 @@ export function AdminDashboard({ onNavigate }) {
                     className="mt-1 w-full rounded-xl border border-white/15 bg-zinc-800 px-3 py-2 text-xs text-white focus:outline-none"
                   />
                 </div>
+              </div>
+
+              {/* URL do Vídeo do Prato (para Reels no Socialbot) */}
+              <div>
+                <label className="text-[11px] font-bold uppercase text-pink-300">
+                  🎬 URL do Vídeo do Prato (opcional — ativa Reels automático no Socialbot)
+                </label>
+                <input
+                  type="url"
+                  placeholder="https://.../video-preparo.mp4"
+                  value={prodForm.video_url || ''}
+                  onChange={(e) => setProdForm((prev) => ({ ...prev, video_url: e.target.value }))}
+                  className="mt-1 w-full rounded-xl border border-pink-500/30 bg-zinc-800 px-3 py-2 text-xs text-white placeholder:text-zinc-500 focus:border-pink-400 focus:outline-none"
+                />
               </div>
 
               {/* Descrição Curta */}
