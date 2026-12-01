@@ -18,7 +18,7 @@ services:
       - key: STORE_TAGLINE
         value: "Cardápio artesanal inspirado no iFood, feito com amor e ingredientes frescos"
       - key: WHATSAPP_QUARTODASIDEIAS
-        value: "558179050217"
+        value: "5581979050217"
       - key: INSTAGRAM_HANDLE
         value: labellatavolamodelo
       - key: LINK_SIGNING_SECRET

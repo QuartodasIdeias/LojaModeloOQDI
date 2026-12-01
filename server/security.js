@@ -119,22 +119,68 @@ export function securityHeaders(req, res, next) {
     [
       "default-src 'self'",
       "script-src 'self' 'unsafe-inline' https://accounts.google.com https://apis.google.com",
-      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com",
       "font-src 'self' https://fonts.gstatic.com data:",
       "img-src 'self' data: https: blob:",
       "media-src 'self' https: data: blob:",
-      "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com",
-      "connect-src 'self' https://viacep.com.br https://accounts.google.com"
+      "frame-src 'self' https://accounts.google.com https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com",
+      "connect-src 'self' https://viacep.com.br https://accounts.google.com https://oauth2.googleapis.com"
     ].join('; ')
   );
   next();
 }
 
+export const FIELD_LIMITS = {
+  NAME: 80,
+  EMAIL: 120,
+  PASSWORD_MIN: 6,
+  PASSWORD_MAX: 128,
+  PHONE: 24,
+  ADDRESS: 220,
+  NOTES: 280,
+  CHAT_MSG: 800,
+  SEARCH: 80,
+  TRACK_CODE: 24,
+  COUPON_CODE: 24,
+  PRODUCT_NAME: 90,
+  PRODUCT_DESC: 500,
+  PRODUCT_INGREDIENTS: 350,
+  PORTION: 50,
+  CATEGORY_NAME: 40,
+  BANNER_TITLE: 90,
+  BANNER_SUBTITLE: 220,
+  BANNER_BTN: 36,
+  BANNER_BADGE: 32,
+  FINANCE_DESC: 140,
+  FINANCE_CAT: 40,
+  INVENTORY_REASON: 120,
+  SOCIAL_CAPTION: 1500,
+  URL: 500
+};
+
 export function sanitizeText(str, maxLen = 500) {
   return String(str ?? '')
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+    .replace(/[<>]/g, '')
     .trim()
     .slice(0, maxLen);
+}
+
+export function sanitizeSafeUrl(url, maxLen = FIELD_LIMITS.URL) {
+  const cleaned = String(url ?? '')
+    .replace(/[\u0000-\u001F\u007F]/g, '')
+    .trim()
+    .slice(0, maxLen);
+  if (!cleaned) return '';
+  if (cleaned.startsWith('/')) return cleaned;
+  if (/^https?:\/\//i.test(cleaned)) return cleaned;
+  return '';
+}
+
+export function isValidEmail(email) {
+  const clean = String(email || '').trim().toLowerCase();
+  if (!clean || clean.length > FIELD_LIMITS.EMAIL) return false;
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean);
 }
 
 export function normalizePhone(phone) {

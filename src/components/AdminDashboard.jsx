@@ -37,6 +37,7 @@ import {
   X
 } from 'lucide-react';
 import { apiRequest, formatCurrency } from '../lib/api.js';
+import { FIELD_LIMITS } from '../lib/limits.js';
 import { SocialbotPanel } from './SocialbotPanel.jsx';
 
 function centsFromReaisInput(val) {
@@ -188,12 +189,28 @@ export function AdminDashboard({ onNavigate, authUser = null, onAuthChange }) {
   });
   const [publishingSocial, setPublishingSocial] = useState(false);
   const [socialPosts, setSocialPosts] = useState([]);
+  const [socialConnected, setSocialConnected] = useState(false);
+  const [socialTestResult, setSocialTestResult] = useState('');
+  const [testingSocial, setTestingSocial] = useState(false);
+
+  // IA Operária (Chatbot Maria — Pool de Menor Uso)
+  const [aiStatus, setAiStatus] = useState(null);
+  const [aiForm, setAiForm] = useState({
+    enabled: true,
+    provider: 'auto',
+    model: 'openai-fast',
+    baseUrl: '',
+    apiKey: '',
+    persona: ''
+  });
+  const [testingAi, setTestingAi] = useState(false);
+  const [aiTestResult, setAiTestResult] = useState(null);
 
   // Hierarquia / Usuários
   const [userForm, setUserForm] = useState({ name: '', email: '', phone: '', role: 'funcionario', password: '' });
   const [userFormError, setUserFormError] = useState('');
 
-  // Configurações Gerais & Horários Almoço/Jantar
+  // Configurações Gerais & Horários Almoço/Jantar + Google Login
   const [settingsForm, setSettingsForm] = useState({
     store_name: '',
     store_tagline: '',
@@ -204,6 +221,7 @@ export function AdminDashboard({ onNavigate, authUser = null, onAuthChange }) {
     delivery_fee: '7.90',
     opening_hours: 'Seg a Dom: 11h30 às 23h30',
     store_address: 'Av. das Delícias, 1500 — Polo Gastronômico',
+    google_client_id: '',
     lunch_start_hour: '06:00',
     lunch_end_hour: '16:59',
     dinner_start_hour: '17:00',
@@ -235,12 +253,13 @@ export function AdminDashboard({ onNavigate, authUser = null, onAuthChange }) {
 
   async function loadAllData() {
     try {
-      const [ov, fin, kds, conv, social] = await Promise.all([
+      const [ov, fin, kds, conv, social, ai] = await Promise.all([
         apiRequest('/api/admin/overview'),
         apiRequest('/api/admin/finance/dashboard').catch(() => null),
         apiRequest('/api/admin/kds/orders').catch(() => ({ orders: [] })),
         apiRequest('/api/admin/conversations').catch(() => ({ contacts: [] })),
-        apiRequest('/api/admin/social/config').catch(() => ({ config: {}, recentPosts: [] }))
+        apiRequest('/api/admin/social/config').catch(() => ({ config: {}, recentPosts: [] })),
+        apiRequest('/api/admin/ai-worker/status').catch(() => null)
       ]);
 
       setOverview(ov);
@@ -248,6 +267,19 @@ export function AdminDashboard({ onNavigate, authUser = null, onAuthChange }) {
       setKdsOrders(kds.orders || []);
       setContacts(conv.contacts || []);
       setSocialPosts(social.recentPosts || []);
+      setSocialConnected(Boolean(social.config?.meta_connected));
+
+      if (ai) {
+        setAiStatus(ai);
+        setAiForm({
+          enabled: ai.enabled !== false,
+          provider: ai.provider || 'auto',
+          model: ai.model || 'openai-fast',
+          baseUrl: ai.baseUrl || '',
+          apiKey: '',
+          persona: ai.persona || ''
+        });
+      }
 
       if (social.config) {
         setSocialConfig((prev) => ({
@@ -269,6 +301,7 @@ export function AdminDashboard({ onNavigate, authUser = null, onAuthChange }) {
           delivery_fee: reaisFromCents(ov.settings.delivery_fee_cents || 790),
           opening_hours: ov.settings.opening_hours || 'Seg a Dom: 11h30 às 23h30',
           store_address: ov.settings.store_address || 'Av. das Delícias, 1500',
+          google_client_id: ov.settings.google_client_id || '',
           lunch_start_hour: ov.settings.lunch_start_hour || '06:00',
           lunch_end_hour: ov.settings.lunch_end_hour || '16:59',
           dinner_start_hour: ov.settings.dinner_start_hour || '17:00',
@@ -606,6 +639,55 @@ export function AdminDashboard({ onNavigate, authUser = null, onAuthChange }) {
     }
   }
 
+  async function handleSaveAiConfig(e) {
+    e?.preventDefault();
+    try {
+      const res = await apiRequest('/api/admin/ai-worker/config', {
+        method: 'PUT',
+        body: JSON.stringify(aiForm)
+      });
+      setAiStatus(res);
+      setAiForm((f) => ({ ...f, apiKey: '' }));
+      notify(res.message || 'IA operária atualizada!');
+    } catch (err) {
+      notify('Erro IA: ' + err.message);
+    }
+  }
+
+  async function handleTestAiWorker() {
+    setTestingAi(true);
+    setAiTestResult(null);
+    try {
+      const res = await apiRequest('/api/admin/ai-worker/test', {
+        method: 'POST',
+        body: JSON.stringify({ message: 'Olá Maria! Quais pratos você recomenda para hoje e qual cupom está ativo?' })
+      });
+      setAiTestResult(res);
+      if (res.status) setAiStatus(res.status);
+      notify(`Teste respondido por ${res.workerLabel}!`);
+    } catch (err) {
+      notify('Erro ao testar IA: ' + err.message);
+    } finally {
+      setTestingAi(false);
+    }
+  }
+
+  async function handleTestSocialConnection() {
+    setTestingSocial(true);
+    setSocialTestResult('');
+    try {
+      const res = await apiRequest('/api/admin/social/test-connection', { method: 'POST' });
+      setSocialConnected(Boolean(res.connected));
+      setSocialTestResult(res.message || 'Verificação concluída.');
+      notify(res.message || 'Conexão verificada!');
+    } catch (err) {
+      setSocialTestResult(err.message || 'Falha ao validar conexão Meta.');
+      notify('Aviso Meta: ' + err.message);
+    } finally {
+      setTestingSocial(false);
+    }
+  }
+
   // ===== Configurações =====
   async function handleSaveSettings(e, overridePatch = null) {
     e?.preventDefault();
@@ -623,6 +705,7 @@ export function AdminDashboard({ onNavigate, authUser = null, onAuthChange }) {
           delivery_fee_cents: centsFromReaisInput(merged.delivery_fee),
           opening_hours: merged.opening_hours,
           store_address: merged.store_address,
+          google_client_id: merged.google_client_id,
           lunch_start_hour: merged.lunch_start_hour,
           lunch_end_hour: merged.lunch_end_hour,
           dinner_start_hour: merged.dinner_start_hour,
@@ -726,7 +809,7 @@ export function AdminDashboard({ onNavigate, authUser = null, onAuthChange }) {
   const stockVal = finance?.stockValuation || {};
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row text-[#26272B]">
+    <div className="min-h-screen flex flex-col lg:flex-row text-[#26272B] overflow-x-hidden">
       {/* Toast Feedback */}
       {feedbackMsg && (
         <div className="fixed top-4 right-4 z-[60] rounded-2xl border border-[#DFB98B]/50 surface-wood-steel px-5 py-3 text-xs font-bold text-[#FAF6F0] shadow-2xl">
@@ -1605,42 +1688,181 @@ export function AdminDashboard({ onNavigate, authUser = null, onAuthChange }) {
 
           {/* 11. REDES SOCIAIS META */}
           {tab === 'social' && (
-            <div className="grid gap-6 lg:grid-cols-12">
-              <div className="lg:col-span-7 rounded-3xl border border-[#CFCAC0] bg-[#FAF8F5] p-6 space-y-4 shadow-xs">
-                <h2 className="font-display text-lg font-bold text-[#2A2018] flex items-center gap-2">
-                  <Share2 className="h-5 w-5 text-[#6E4427]" /> Publicar Manualmente no Instagram & Facebook
-                </h2>
-                <form onSubmit={handlePublishSocial} className="space-y-3">
-                  <input type="url" required value={socialPostForm.media_url} onChange={(e) => setSocialPostForm((p) => ({ ...p, media_url: e.target.value }))} placeholder="URL da foto" className="w-full rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
-                  <textarea rows={4} required value={socialPostForm.caption} onChange={(e) => setSocialPostForm((p) => ({ ...p, caption: e.target.value }))} className="w-full rounded-xl border border-[#CBC5BA] bg-white p-3 text-xs" />
-                  <button type="submit" disabled={publishingSocial} className="w-full rounded-xl bg-[#5E3B1E] py-3 text-xs font-extrabold text-white cursor-pointer">
-                    {publishingSocial ? 'Publicando...' : 'Publicar Agora'}
-                  </button>
-                </form>
+            <div className="space-y-6">
+              <div className="grid gap-6 lg:grid-cols-12">
+                <div className="lg:col-span-7 rounded-3xl border border-[#CFCAC0] bg-[#FAF8F5] p-6 space-y-4 shadow-xs">
+                  <h2 className="font-display text-lg font-bold text-[#2A2018] flex items-center gap-2">
+                    <Share2 className="h-5 w-5 text-[#6E4427]" /> Publicar Manualmente no Instagram & Facebook
+                  </h2>
+                  <form onSubmit={handlePublishSocial} className="space-y-3">
+                    <input type="url" required maxLength={FIELD_LIMITS.URL} value={socialPostForm.media_url} onChange={(e) => setSocialPostForm((p) => ({ ...p, media_url: e.target.value }))} placeholder="URL da foto (https://...)" className="w-full rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
+                    <div>
+                      <textarea rows={4} required maxLength={FIELD_LIMITS.SOCIAL_CAPTION} value={socialPostForm.caption} onChange={(e) => setSocialPostForm((p) => ({ ...p, caption: e.target.value }))} className="w-full rounded-xl border border-[#CBC5BA] bg-white p-3 text-xs" />
+                      <div className="text-right text-[10px] font-mono text-[#7E8087]">{socialPostForm.caption.length}/{FIELD_LIMITS.SOCIAL_CAPTION}</div>
+                    </div>
+                    <button type="submit" disabled={publishingSocial} className="w-full rounded-xl bg-[#5E3B1E] py-3 text-xs font-extrabold text-white cursor-pointer disabled:opacity-50">
+                      {publishingSocial ? 'Publicando...' : 'Publicar Agora'}
+                    </button>
+                  </form>
+                </div>
+
+                <div className="lg:col-span-5 rounded-3xl border border-[#CFCAC0] bg-[#FAF8F5] p-6 space-y-3 shadow-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-display text-base font-bold text-[#2A2018]">Conexão Meta (IG & FB)</h3>
+                    <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${socialConnected ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                      {socialConnected ? '● Conectada' : '● Modo Demo'}
+                    </span>
+                  </div>
+                  <form onSubmit={handleSaveSocialConfig} className="space-y-2.5">
+                    <input type="text" maxLength={120} placeholder="Meta App ID" value={socialConfig.meta_app_id} onChange={(e) => setSocialConfig((p) => ({ ...p, meta_app_id: e.target.value }))} className="w-full rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
+                    <input type="text" maxLength={120} placeholder="Instagram Business Account ID" value={socialConfig.meta_ig_account_id} onChange={(e) => setSocialConfig((p) => ({ ...p, meta_ig_account_id: e.target.value }))} className="w-full rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
+                    <input type="text" maxLength={120} placeholder="Facebook Page ID" value={socialConfig.meta_fb_page_id} onChange={(e) => setSocialConfig((p) => ({ ...p, meta_fb_page_id: e.target.value }))} className="w-full rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
+                    <input type="password" maxLength={500} placeholder="Page Access Token (cole para atualizar)" value={socialConfig.meta_access_token} onChange={(e) => setSocialConfig((p) => ({ ...p, meta_access_token: e.target.value }))} className="w-full rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      <button type="submit" className="rounded-xl bg-[#5E3B1E] py-2.5 text-xs font-extrabold text-white cursor-pointer">Salvar Conta</button>
+                      <button type="button" disabled={testingSocial} onClick={handleTestSocialConnection} className="rounded-xl border border-[#5E3B1E]/40 bg-white py-2.5 text-xs font-bold text-[#5E3B1E] hover:bg-[#EFE7DC] cursor-pointer disabled:opacity-50">
+                        {testingSocial ? 'Testando...' : 'Testar Conexão'}
+                      </button>
+                    </div>
+                  </form>
+                  {socialTestResult && (
+                    <div className="rounded-xl border border-[#D7C3AA] bg-[#EFE7DC]/70 p-2.5 text-[11px] text-[#3A2416]">
+                      {socialTestResult}
+                    </div>
+                  )}
+                </div>
               </div>
-              <div className="lg:col-span-5 rounded-3xl border border-[#CFCAC0] bg-[#FAF8F5] p-6 space-y-3 shadow-xs">
-                <h3 className="font-display text-base font-bold text-[#2A2018]">Credenciais Meta Graph API</h3>
-                <form onSubmit={handleSaveSocialConfig} className="space-y-2.5">
-                  <input type="text" placeholder="Meta App ID" value={socialConfig.meta_app_id} onChange={(e) => setSocialConfig((p) => ({ ...p, meta_app_id: e.target.value }))} className="w-full rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
-                  <input type="text" placeholder="Instagram Business Account ID" value={socialConfig.meta_ig_account_id} onChange={(e) => setSocialConfig((p) => ({ ...p, meta_ig_account_id: e.target.value }))} className="w-full rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
-                  <input type="text" placeholder="Facebook Page ID" value={socialConfig.meta_fb_page_id} onChange={(e) => setSocialConfig((p) => ({ ...p, meta_fb_page_id: e.target.value }))} className="w-full rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
-                  <input type="password" placeholder="Page Access Token" value={socialConfig.meta_access_token} onChange={(e) => setSocialConfig((p) => ({ ...p, meta_access_token: e.target.value }))} className="w-full rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
-                  <button type="submit" className="w-full rounded-xl bg-[#5E3B1E] py-2.5 text-xs font-extrabold text-white cursor-pointer">Salvar Credenciais</button>
-                </form>
-              </div>
+
+              {socialPosts.length > 0 && (
+                <div className="rounded-3xl border border-[#CFCAC0] bg-[#FAF8F5] p-5 space-y-3 shadow-xs">
+                  <h3 className="font-display text-sm font-bold text-[#2A2018]">Histórico de Publicações ({socialPosts.length})</h3>
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    {socialPosts.slice(0, 6).map((sp) => (
+                      <div key={sp.id} className="flex items-center gap-3 rounded-2xl border border-[#E3DFD7] bg-white p-3 text-xs">
+                        <img src={sp.media_url} alt="" className="h-12 w-12 shrink-0 rounded-xl object-cover bg-[#EFECE5]" />
+                        <div className="min-w-0 flex-1">
+                          <div className="font-bold text-[#2A2018] truncate">{sp.caption}</div>
+                          <div className="text-[10px] text-[#6B6E75] mt-0.5">Status: <strong>{sp.status}</strong> · {sp.format || 'feed'}</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
-          {/* 12. ATENDIMENTO UNIFICADO (ASSUMIR ATENDIMENTO) */}
+          {/* 12. ATENDIMENTO UNIFICADO (ASSUMIR ATENDIMENTO + IA OPERÁRIA) */}
           {tab === 'chat' && (
-            <div className="space-y-4">
-              <h2 className="font-display text-2xl font-bold text-[#2A2018]">Atendimento Unificado (Site, Instagram & Facebook)</h2>
-              <div className="grid gap-4 lg:grid-cols-12 min-h-[540px] rounded-3xl border border-[#CFCAC0] bg-[#FAF8F5] overflow-hidden shadow-sm">
-                <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-[#DFD9CE] flex flex-col">
+            <div className="space-y-5">
+              <h2 className="font-display text-2xl font-bold text-[#2A2018]">Atendimento Unificado &amp; IA Operária</h2>
+
+              {/* Painel da IA Operária (Pool de Menor Uso) */}
+              <div className="rounded-3xl border border-[#CFCAC0] bg-[#FAF8F5] p-5 space-y-4 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <Sparkles className="h-4 w-4 text-[#6E4427]" />
+                      <h3 className="font-display text-base font-bold text-[#2A2018]">Motor de IA Operária (Atendente Maria)</h3>
+                      <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-800">
+                        {aiStatus?.enabled !== false ? `● Ativa: ${aiStatus?.activeWorker?.label || 'OpenAI-Fast'}` : '● Pausada'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#5A5D64] mt-0.5">
+                      Seleciona automaticamente a IA operária saudável com <strong>menor uso</strong>. Compatível com FreeLLMAPI, Groq, Cerebras, OpenRouter, Gemini e IA Express sem chave.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={testingAi}
+                    onClick={handleTestAiWorker}
+                    className="rounded-full bg-[#5E3B1E] px-4 py-2 text-xs font-extrabold text-white shadow cursor-pointer disabled:opacity-50"
+                  >
+                    {testingAi ? 'Consultando IA...' : '⚡ Testar IA Agora'}
+                  </button>
+                </div>
+
+                {(aiStatus?.workers || []).length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {aiStatus.workers.map((w) => (
+                      <span key={w.id} className="inline-flex items-center gap-1.5 rounded-full border border-[#D7D2C8] bg-white px-3 py-1 text-[11px] font-semibold text-[#3C3E44]">
+                        <span className={`h-2 w-2 rounded-full ${w.healthy ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                        <span>{w.label}</span>
+                        <span className="font-mono text-[10px] text-[#7A5130]">({w.uses} usos)</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {aiTestResult && (
+                  <div className="rounded-2xl border border-emerald-200 bg-emerald-50/80 p-3.5 text-xs text-emerald-950 space-y-1">
+                    <div className="text-[10px] font-extrabold uppercase text-emerald-800">
+                      Resposta ao vivo · {aiTestResult.workerLabel} {aiTestResult.latencyMs ? `(${aiTestResult.latencyMs}ms)` : ''}
+                    </div>
+                    <p className="whitespace-pre-line leading-relaxed">{aiTestResult.reply}</p>
+                  </div>
+                )}
+
+                {user.role === 'admin' && (
+                  <form onSubmit={handleSaveAiConfig} className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4 pt-2 border-t border-[#E3DFD7]">
+                    <select
+                      value={aiForm.provider}
+                      onChange={(e) => setAiForm((p) => ({ ...p, provider: e.target.value }))}
+                      className="rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs font-semibold"
+                    >
+                      <option value="auto">Auto (IA com Menor Uso)</option>
+                      <option value="pollinations">IA Operária Express (Sem Chave)</option>
+                      <option value="freellmapi">FreeLLMAPI (Gateway Próprio)</option>
+                      <option value="groq">Groq (Llama 3.3)</option>
+                      <option value="cerebras">Cerebras (Llama 3.3)</option>
+                      <option value="openrouter">OpenRouter (Free Tier)</option>
+                      <option value="gemini">Google Gemini Flash</option>
+                    </select>
+                    <input
+                      type="text"
+                      maxLength={80}
+                      placeholder="Modelo (ex: openai-fast)"
+                      value={aiForm.model}
+                      onChange={(e) => setAiForm((p) => ({ ...p, model: e.target.value }))}
+                      className="rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs"
+                    />
+                    <input
+                      type="url"
+                      maxLength={300}
+                      placeholder="URL Gateway FreeLLMAPI (opcional)"
+                      value={aiForm.baseUrl}
+                      onChange={(e) => setAiForm((p) => ({ ...p, baseUrl: e.target.value }))}
+                      className="rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs"
+                    />
+                    <input
+                      type="password"
+                      maxLength={300}
+                      placeholder={aiStatus?.hasApiKey ? 'Chave salva (digite p/ trocar)' : 'API Key (opcional)'}
+                      value={aiForm.apiKey}
+                      onChange={(e) => setAiForm((p) => ({ ...p, apiKey: e.target.value }))}
+                      className="rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs"
+                    />
+                    <input
+                      type="text"
+                      maxLength={240}
+                      placeholder="Personalidade da atendente Maria..."
+                      value={aiForm.persona}
+                      onChange={(e) => setAiForm((p) => ({ ...p, persona: e.target.value }))}
+                      className="sm:col-span-2 lg:col-span-3 rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs"
+                    />
+                    <button type="submit" className="rounded-xl bg-[#5E3B1E] py-2 text-xs font-extrabold text-white cursor-pointer">
+                      Salvar IA Operária
+                    </button>
+                  </form>
+                )}
+              </div>
+
+              <div className="grid gap-4 lg:grid-cols-12 min-h-[520px] rounded-3xl border border-[#CFCAC0] bg-[#FAF8F5] overflow-hidden shadow-sm">
+                <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-[#DFD9CE] flex flex-col min-w-0">
                   <div className="p-3.5 border-b border-[#DFD9CE] bg-[#F2EFE9] text-xs font-bold uppercase text-[#5A5D64]">
                     Conversas ({contacts.length})
                   </div>
-                  <div className="divide-y divide-[#EAE6DE] max-h-60 lg:max-h-[490px] overflow-y-auto">
+                  <div className="divide-y divide-[#EAE6DE] max-h-60 lg:max-h-[470px] overflow-y-auto">
                     {contacts.map((c) => (
                       <button
                         key={c.id}
@@ -1654,9 +1876,9 @@ export function AdminDashboard({ onNavigate, authUser = null, onAuthChange }) {
                           selectedContact?.id === c.id ? 'bg-[#EFE7DC] border-l-4 border-[#5E3B1E]' : 'hover:bg-white'
                         }`}
                       >
-                        <div className="flex justify-between text-xs font-bold text-[#2A2018]">
+                        <div className="flex justify-between gap-2 text-xs font-bold text-[#2A2018]">
                           <span className="truncate">{c.display_name}</span>
-                          <span className="uppercase text-[9px] text-[#7A5130]">{c.last_channel}</span>
+                          <span className="uppercase text-[9px] text-[#7A5130] shrink-0">{c.last_channel}</span>
                         </div>
                         <div className="text-[11px] text-[#6B6E75] truncate mt-0.5">{c.last_message || 'Nova conversa'}</div>
                         <div className="flex justify-between text-[10px] mt-1">
@@ -1670,20 +1892,20 @@ export function AdminDashboard({ onNavigate, authUser = null, onAuthChange }) {
                   </div>
                 </div>
 
-                <div className="lg:col-span-8 flex flex-col justify-between bg-[#F6F4EF]">
+                <div className="lg:col-span-8 flex flex-col justify-between bg-[#F6F4EF] min-w-0">
                   {selectedContact ? (
                     <>
                       <div className="p-4 border-b border-[#DFD9CE] bg-[#FAF8F5] flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <div className="font-bold text-sm text-[#2A2018]">{selectedContact.display_name} ({selectedContact.contact_code})</div>
+                        <div className="min-w-0">
+                          <div className="font-bold text-sm text-[#2A2018] truncate">{selectedContact.display_name} ({selectedContact.contact_code})</div>
                           <div className="text-[11px] text-[#6B6E75]">Canal: {selectedContact.last_channel}</div>
                         </div>
                         {!selectedContact.bot_paused ? (
-                          <button type="button" onClick={() => handleTakeover(selectedContact.id)} className="inline-flex items-center gap-1.5 rounded-full bg-[#5E3B1E] px-4 py-2 text-xs font-extrabold text-white shadow cursor-pointer">
+                          <button type="button" onClick={() => handleTakeover(selectedContact.id)} className="inline-flex items-center gap-1.5 rounded-full bg-[#5E3B1E] px-4 py-2 text-xs font-extrabold text-white shadow cursor-pointer shrink-0">
                             <UserCheck className="h-4 w-4 text-[#DFB98B]" /> Assumir Atendimento
                           </button>
                         ) : (
-                          <button type="button" onClick={() => handleResumeBot(selectedContact.id)} className="inline-flex items-center gap-1.5 rounded-full border border-emerald-600/40 bg-emerald-50 px-4 py-2 text-xs font-bold text-emerald-800 cursor-pointer">
+                          <button type="button" onClick={() => handleResumeBot(selectedContact.id)} className="inline-flex items-center gap-1.5 rounded-full border border-emerald-600/40 bg-emerald-50 px-4 py-2 text-xs font-bold text-emerald-800 cursor-pointer shrink-0">
                             <Sparkles className="h-4 w-4" /> Devolver para a IA
                           </button>
                         )}
@@ -1692,7 +1914,7 @@ export function AdminDashboard({ onNavigate, authUser = null, onAuthChange }) {
                         {convMessages.map((m) => (
                           <div key={m.id} className={`flex flex-col ${m.direction === 'in' ? 'items-start' : 'items-end'}`}>
                             <span className="text-[10px] text-[#7E8087] mb-0.5">{m.sender_name}</span>
-                            <div className={`max-w-[82%] whitespace-pre-line rounded-2xl px-3.5 py-2 text-xs ${
+                            <div className={`max-w-[82%] whitespace-pre-line break-words rounded-2xl px-3.5 py-2 text-xs ${
                               m.direction === 'in' ? 'bg-white border border-[#D7D2C8] text-[#26272B]' : 'bg-[#5E3B1E] text-white'
                             }`}>
                               {m.body}
@@ -1701,8 +1923,8 @@ export function AdminDashboard({ onNavigate, authUser = null, onAuthChange }) {
                         ))}
                       </div>
                       <form onSubmit={handleSendReply} className="p-3 border-t border-[#DFD9CE] bg-[#FAF8F5] flex gap-2">
-                        <input type="text" value={replyText} onChange={(e) => setReplyText(e.target.value)} placeholder="Responder ao cliente..." className="flex-1 rounded-full border border-[#CBC5BA] bg-white px-4 py-2 text-xs focus:outline-none" />
-                        <button type="submit" className="rounded-full bg-[#5E3B1E] px-5 py-2 text-xs font-bold text-white cursor-pointer">Enviar</button>
+                        <input type="text" maxLength={FIELD_LIMITS.CHAT_MSG} value={replyText} onChange={(e) => setReplyText(e.target.value)} placeholder="Responder ao cliente..." className="flex-1 min-w-0 rounded-full border border-[#CBC5BA] bg-white px-4 py-2 text-xs focus:outline-none" />
+                        <button type="submit" className="shrink-0 rounded-full bg-[#5E3B1E] px-5 py-2 text-xs font-bold text-white cursor-pointer">Enviar</button>
                       </form>
                     </>
                   ) : (
@@ -1829,6 +2051,21 @@ export function AdminDashboard({ onNavigate, authUser = null, onAuthChange }) {
                     </div>
                   </div>
                 </div>
+
+                <div className="rounded-2xl border border-[#CBD5E1] bg-white p-4 space-y-2">
+                  <div className="text-xs font-extrabold text-[#1E4FBF]">🔐 Login &amp; Cadastro com Google (OAuth Oficial)</div>
+                  <p className="text-[11px] text-[#5A5D64]">
+                    Deixe vazio para usar o seletor rápido de demonstração ou cole seu <strong>Google Client ID</strong> (Google Cloud Console) para ativar o botão nativo do Google.
+                  </p>
+                  <input
+                    type="text"
+                    maxLength={220}
+                    placeholder="xxxxxxxxxxxx-xxxxxxxxxxxxxxxx.apps.googleusercontent.com"
+                    value={settingsForm.google_client_id || ''}
+                    onChange={(e) => setSettingsForm((p) => ({ ...p, google_client_id: e.target.value }))}
+                    className="w-full rounded-xl border border-[#CBC5BA] bg-[#FAF8F5] px-3 py-2 text-xs font-mono"
+                  />
+                </div>
                 <button type="submit" className="rounded-2xl bg-[#5E3B1E] px-8 py-3 text-xs font-extrabold text-white shadow cursor-pointer">
                   Salvar Configurações
                 </button>
@@ -1840,15 +2077,15 @@ export function AdminDashboard({ onNavigate, authUser = null, onAuthChange }) {
 
       {/* MODAL PRATO */}
       {showProdForm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1B18]/70 p-4 backdrop-blur-sm overflow-y-auto">
-          <div className="w-full max-w-2xl rounded-3xl border border-[#CFCAC0] bg-[#FAF8F5] p-6 shadow-2xl my-8 space-y-4">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#1F1B18]/70 p-3 sm:p-4 backdrop-blur-sm overflow-y-auto">
+          <div className="w-full max-w-2xl max-h-[calc(100dvh-24px)] overflow-y-auto rounded-3xl border border-[#CFCAC0] bg-[#FAF8F5] p-5 sm:p-6 shadow-2xl my-auto space-y-4">
             <div className="flex items-center justify-between border-b border-[#DFD9CE] pb-3">
               <h3 className="font-display text-lg font-bold text-[#2A2018]">{editingProdId ? 'Editar Prato' : 'Novo Prato'}</h3>
               <button type="button" onClick={() => setShowProdForm(false)} className="p-1 text-[#5A5D64]"><X className="h-5 w-5" /></button>
             </div>
             <form onSubmit={handleSaveProduct} className="space-y-3">
               <div className="grid gap-3 sm:grid-cols-2">
-                <input type="text" required placeholder="Nome do prato" value={prodForm.name} onChange={(e) => setProdForm((p) => ({ ...p, name: e.target.value }))} className="rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
+                <input type="text" required maxLength={FIELD_LIMITS.PRODUCT_NAME} placeholder="Nome do prato" value={prodForm.name} onChange={(e) => setProdForm((p) => ({ ...p, name: e.target.value }))} className="rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
                 <select value={prodForm.category_slug} onChange={(e) => setProdForm((p) => ({ ...p, category_slug: e.target.value }))} className="rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs">
                   {(overview?.categories || []).map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
                 </select>
@@ -1859,19 +2096,19 @@ export function AdminDashboard({ onNavigate, authUser = null, onAuthChange }) {
                 <option value="jantar">🌙 Somente Jantar</option>
               </select>
               <div className="grid gap-3 sm:grid-cols-3">
-                <input type="text" required placeholder="Preço (R$)" value={prodForm.price} onChange={(e) => setProdForm((p) => ({ ...p, price: e.target.value }))} className="rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
-                <input type="text" placeholder="Preço De (R$)" value={prodForm.original_price} onChange={(e) => setProdForm((p) => ({ ...p, original_price: e.target.value }))} className="rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
-                <input type="text" placeholder="Custo CMV (R$)" value={prodForm.cost} onChange={(e) => setProdForm((p) => ({ ...p, cost: e.target.value }))} className="rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
+                <input type="text" required maxLength={16} placeholder="Preço (R$)" value={prodForm.price} onChange={(e) => setProdForm((p) => ({ ...p, price: e.target.value }))} className="rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
+                <input type="text" maxLength={16} placeholder="Preço De (R$)" value={prodForm.original_price} onChange={(e) => setProdForm((p) => ({ ...p, original_price: e.target.value }))} className="rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
+                <input type="text" maxLength={16} placeholder="Custo CMV (R$)" value={prodForm.cost} onChange={(e) => setProdForm((p) => ({ ...p, cost: e.target.value }))} className="rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
               </div>
               <div className="grid gap-3 sm:grid-cols-3">
-                <input type="number" placeholder="Preparo (min)" value={prodForm.prep_time_minutes} onChange={(e) => setProdForm((p) => ({ ...p, prep_time_minutes: e.target.value }))} className="rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
-                <input type="text" placeholder="Porção (ex: 400g)" value={prodForm.portion_size} onChange={(e) => setProdForm((p) => ({ ...p, portion_size: e.target.value }))} className="rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
-                <input type="number" placeholder="Estoque" value={prodForm.stock} onChange={(e) => setProdForm((p) => ({ ...p, stock: e.target.value }))} className="rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
+                <input type="number" min={1} max={240} placeholder="Preparo (min)" value={prodForm.prep_time_minutes} onChange={(e) => setProdForm((p) => ({ ...p, prep_time_minutes: e.target.value }))} className="rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
+                <input type="text" maxLength={FIELD_LIMITS.PORTION} placeholder="Porção (ex: 400g)" value={prodForm.portion_size} onChange={(e) => setProdForm((p) => ({ ...p, portion_size: e.target.value }))} className="rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
+                <input type="number" min={0} max={99999} placeholder="Estoque" value={prodForm.stock} onChange={(e) => setProdForm((p) => ({ ...p, stock: e.target.value }))} className="rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
               </div>
-              <input type="url" required placeholder="URL da foto do prato" value={prodForm.image_url} onChange={(e) => setProdForm((p) => ({ ...p, image_url: e.target.value }))} className="w-full rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
-              <input type="url" placeholder="🎬 URL do vídeo MP4 (opcional — ativa Reels no Socialbot)" value={prodForm.video_url} onChange={(e) => setProdForm((p) => ({ ...p, video_url: e.target.value }))} className="w-full rounded-xl border border-[#D9A7B3] bg-white px-3 py-2 text-xs" />
-              <textarea rows={2} placeholder="Ingredientes..." value={prodForm.ingredients} onChange={(e) => setProdForm((p) => ({ ...p, ingredients: e.target.value }))} className="w-full rounded-xl border border-[#CBC5BA] bg-white p-2.5 text-xs" />
-              <textarea rows={2} placeholder="Descrição curta..." value={prodForm.short_description} onChange={(e) => setProdForm((p) => ({ ...p, short_description: e.target.value }))} className="w-full rounded-xl border border-[#CBC5BA] bg-white p-2.5 text-xs" />
+              <input type="url" required maxLength={FIELD_LIMITS.URL} placeholder="URL da foto do prato" value={prodForm.image_url} onChange={(e) => setProdForm((p) => ({ ...p, image_url: e.target.value }))} className="w-full rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
+              <input type="url" maxLength={FIELD_LIMITS.URL} placeholder="🎬 URL do vídeo MP4 (opcional — ativa Reels no Socialbot)" value={prodForm.video_url} onChange={(e) => setProdForm((p) => ({ ...p, video_url: e.target.value }))} className="w-full rounded-xl border border-[#D9A7B3] bg-white px-3 py-2 text-xs" />
+              <textarea rows={2} maxLength={FIELD_LIMITS.PRODUCT_INGREDIENTS} placeholder="Ingredientes..." value={prodForm.ingredients} onChange={(e) => setProdForm((p) => ({ ...p, ingredients: e.target.value }))} className="w-full rounded-xl border border-[#CBC5BA] bg-white p-2.5 text-xs" />
+              <textarea rows={2} maxLength={FIELD_LIMITS.PRODUCT_DESC} placeholder="Descrição curta..." value={prodForm.short_description} onChange={(e) => setProdForm((p) => ({ ...p, short_description: e.target.value }))} className="w-full rounded-xl border border-[#CBC5BA] bg-white p-2.5 text-xs" />
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setShowProdForm(false)} className="rounded-xl border border-[#C6C0B5] bg-white px-4 py-2 text-xs font-bold">Cancelar</button>
                 <button type="submit" className="rounded-xl bg-[#5E3B1E] px-6 py-2 text-xs font-extrabold text-white cursor-pointer">Salvar Prato</button>
@@ -1883,8 +2120,8 @@ export function AdminDashboard({ onNavigate, authUser = null, onAuthChange }) {
 
       {/* MODAL BANNER */}
       {showBannerForm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1B18]/70 p-4 backdrop-blur-sm overflow-y-auto">
-          <div className="w-full max-w-lg rounded-3xl border border-[#CFCAC0] bg-[#FAF8F5] p-6 shadow-2xl my-8 space-y-4">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#1F1B18]/70 p-3 sm:p-4 backdrop-blur-sm overflow-y-auto">
+          <div className="w-full max-w-lg max-h-[calc(100dvh-24px)] overflow-y-auto rounded-3xl border border-[#CFCAC0] bg-[#FAF8F5] p-5 sm:p-6 shadow-2xl my-auto space-y-4">
             <div className="flex items-center justify-between border-b border-[#DFD9CE] pb-3">
               <h3 className="font-display text-lg font-bold text-[#2A2018]">{editingBannerId ? 'Editar Banner' : 'Novo Banner'}</h3>
               <button type="button" onClick={() => setShowBannerForm(false)} className="p-1 text-[#5A5D64]"><X className="h-5 w-5" /></button>
@@ -1893,19 +2130,19 @@ export function AdminDashboard({ onNavigate, authUser = null, onAuthChange }) {
               <select value={bannerForm.slot} onChange={(e) => setBannerForm((p) => ({ ...p, slot: e.target.value }))} className="w-full rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs font-bold">
                 {BANNER_SLOT_OPTIONS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
               </select>
-              <input type="text" required placeholder="Título" value={bannerForm.title} onChange={(e) => setBannerForm((p) => ({ ...p, title: e.target.value }))} className="w-full rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
-              <input type="text" placeholder="Subtítulo" value={bannerForm.subtitle} onChange={(e) => setBannerForm((p) => ({ ...p, subtitle: e.target.value }))} className="w-full rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
+              <input type="text" required maxLength={FIELD_LIMITS.BANNER_TITLE} placeholder="Título" value={bannerForm.title} onChange={(e) => setBannerForm((p) => ({ ...p, title: e.target.value }))} className="w-full rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
+              <input type="text" maxLength={FIELD_LIMITS.BANNER_SUBTITLE} placeholder="Subtítulo" value={bannerForm.subtitle} onChange={(e) => setBannerForm((p) => ({ ...p, subtitle: e.target.value }))} className="w-full rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
               <div className="grid grid-cols-2 gap-2">
                 <select value={bannerForm.media_type} onChange={(e) => setBannerForm((p) => ({ ...p, media_type: e.target.value }))} className="rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs">
                   <option value="image">Imagem</option>
                   <option value="video">Vídeo</option>
                 </select>
-                <input type="text" placeholder="Badge" value={bannerForm.badge_text} onChange={(e) => setBannerForm((p) => ({ ...p, badge_text: e.target.value }))} className="rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
+                <input type="text" maxLength={FIELD_LIMITS.BANNER_BADGE} placeholder="Badge" value={bannerForm.badge_text} onChange={(e) => setBannerForm((p) => ({ ...p, badge_text: e.target.value }))} className="rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
               </div>
-              <input type="url" required placeholder="URL da imagem ou vídeo" value={bannerForm.media_url} onChange={(e) => setBannerForm((p) => ({ ...p, media_url: e.target.value }))} className="w-full rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
+              <input type="url" required maxLength={FIELD_LIMITS.URL} placeholder="URL da imagem ou vídeo" value={bannerForm.media_url} onChange={(e) => setBannerForm((p) => ({ ...p, media_url: e.target.value }))} className="w-full rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
               <div className="grid grid-cols-2 gap-2">
-                <input type="text" placeholder="Texto do botão" value={bannerForm.button_text} onChange={(e) => setBannerForm((p) => ({ ...p, button_text: e.target.value }))} className="rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
-                <input type="text" placeholder="Link (#promocoes)" value={bannerForm.link_url} onChange={(e) => setBannerForm((p) => ({ ...p, link_url: e.target.value }))} className="rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
+                <input type="text" maxLength={FIELD_LIMITS.BANNER_BTN} placeholder="Texto do botão" value={bannerForm.button_text} onChange={(e) => setBannerForm((p) => ({ ...p, button_text: e.target.value }))} className="rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
+                <input type="text" maxLength={FIELD_LIMITS.URL} placeholder="Link (#promocoes)" value={bannerForm.link_url} onChange={(e) => setBannerForm((p) => ({ ...p, link_url: e.target.value }))} className="rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs" />
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setShowBannerForm(false)} className="rounded-xl border border-[#C6C0B5] bg-white px-4 py-2 text-xs font-bold">Cancelar</button>

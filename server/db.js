@@ -305,6 +305,17 @@ function initSchema(db) {
   if (!orderCols.includes('notes')) {
     db.exec("ALTER TABLE orders ADD COLUMN notes TEXT DEFAULT '';");
   }
+
+  const userCols = db.prepare("PRAGMA table_info(users)").all().map((c) => c.name);
+  if (!userCols.includes('google_sub')) {
+    db.exec("ALTER TABLE users ADD COLUMN google_sub TEXT DEFAULT '';");
+  }
+  if (!userCols.includes('avatar_url')) {
+    db.exec("ALTER TABLE users ADD COLUMN avatar_url TEXT DEFAULT '';");
+  }
+  if (!userCols.includes('auth_provider')) {
+    db.exec("ALTER TABLE users ADD COLUMN auth_provider TEXT NOT NULL DEFAULT 'local';");
+  }
 }
 
 function seedDefaults(db) {
@@ -314,7 +325,7 @@ function seedDefaults(db) {
     store_tagline: 'Comida artesanal, feita na hora com ingredientes frescos e amor',
     demo_mode: 'true',
     demo_banner_text: 'CARDÁPIO DEMONSTRATIVO — Nenhuma cobrança real é realizada. Acompanhe o pedido e teste em tempo real!',
-    whatsapp_number: process.env.WHATSAPP_QUARTODASIDEIAS || '558179050217',
+    whatsapp_number: process.env.WHATSAPP_QUARTODASIDEIAS || '5581979050217',
     instagram_handle: process.env.INSTAGRAM_HANDLE || 'labellatavolamodelo',
     free_shipping_min_cents: '8000',
     prep_time_avg: '20-30 min',
@@ -326,6 +337,13 @@ function seedDefaults(db) {
     dinner_start_hour: '17:00',
     dinner_end_hour: '05:59',
     active_mode_override: 'auto',
+    google_client_id: process.env.GOOGLE_CLIENT_ID || '',
+    ai_worker_enabled: 'true',
+    ai_worker_provider: 'auto',
+    ai_worker_model: 'openai-fast',
+    ai_worker_base_url: process.env.AI_WORKER_BASE_URL || '',
+    ai_worker_api_key: process.env.AI_WORKER_API_KEY || '',
+    ai_worker_persona: 'Maria, atendente virtual simpática, ágil e especialista no cardápio artesanal da casa',
     meta_app_id: '',
     meta_app_secret: '',
     meta_access_token: '',

@@ -216,6 +216,96 @@ test('Fluxo Completo Gastrô: Catálogo de Comida, Banners Pré-determinados, Ra
     assert.ok(dinnerData.categories.some((c) => c.slug === 'pizzas'), 'Jantar deve exibir Pizzas');
     assert.ok(!dinnerData.categories.some((c) => c.slug === 'executivos'), 'Jantar não deve exibir Executivos exclusivos do almoço');
 
+    // 11. Cadastro de Usuário com Google + Cadastro Tradicional + Blindagem de Segurança
+    const authCfgRes = await fetch(`${baseUrl}/api/auth/config`);
+    assert.equal(authCfgRes.status, 200);
+    const authCfg = await authCfgRes.json();
+    assert.equal(authCfg.googleEnabled, true, 'Login com Google deve estar habilitado');
+
+    // Criar nova conta cliente via Google
+    const gSignupRes = await fetch(`${baseUrl}/api/auth/google`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        demoGoogle: true,
+        name: 'Carlos <script>alert(1)</script> Google',
+        email: 'carlos.google@gmail.com'
+      })
+    });
+    assert.equal(gSignupRes.status, 201);
+    const gSignupData = await gSignupRes.json();
+    assert.equal(gSignupData.created, true);
+    assert.equal(gSignupData.user.role, 'cliente');
+    assert.equal(gSignupData.user.auth_provider, 'google');
+    assert.ok(!gSignupData.user.name.includes('<script>'), 'XSS deve ser sanitizado no nome');
+
+    // Segurança: modo Google demo NÃO pode escalar privilégio para conta admin
+    const gEscalationRes = await fetch(`${baseUrl}/api/auth/google`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        demoGoogle: true,
+        name: 'Tentativa Admin',
+        email: 'Contateste@gmail.com'
+      })
+    });
+    assert.equal(gEscalationRes.status, 403, 'Demo Google não pode autenticar conta admin');
+
+    // Cadastro tradicional de cliente
+    const regRes = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Ana Silva',
+        email: 'ana.silva@exemplo.com',
+        phone: '(81) 99999-1234',
+        password: 'MinhaSenha2026'
+      })
+    });
+    assert.equal(regRes.status, 201);
+    const regData = await regRes.json();
+    assert.equal(regData.user.role, 'cliente');
+
+    // 12. Limites de Caracteres, URLs Seguras e Proteção de Segredos Públicos
+    assert.equal(bootData.settings.meta_app_secret, undefined, 'Segredo Meta nunca pode vazar em bootstrap público');
+    assert.equal(bootData.settings.meta_access_token, undefined, 'Token Meta nunca pode vazar em bootstrap público');
+    assert.equal(bootData.settings.ai_worker_api_key, undefined, 'API key de IA nunca pode vazar em bootstrap público');
+
+    const oversizedChatRes = await fetch(`${baseUrl}/api/chat/send`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie: chatCookie },
+      body: JSON.stringify({ message: 'A'.repeat(900) })
+    });
+    assert.equal(oversizedChatRes.status, 400, 'Mensagem de chat acima do limite deve ser rejeitada');
+
+    const xssBannerRes = await fetch(`${baseUrl}/api/admin/banners`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie: loginCookie },
+      body: JSON.stringify({
+        slot: 'promo_strip',
+        title: 'Banner XSS',
+        media_url: 'javascript:alert(1)'
+      })
+    });
+    assert.equal(xssBannerRes.status, 400, 'URL javascript: deve ser bloqueada');
+
+    // 13. Pool de IA Operária e Teste de Conexão Social
+    const aiStatusRes = await fetch(`${baseUrl}/api/admin/ai-worker/status`, {
+      headers: { cookie: loginCookie }
+    });
+    assert.equal(aiStatusRes.status, 200);
+    const aiStatusData = await aiStatusRes.json();
+    assert.equal(aiStatusData.enabled, true);
+    assert.ok(aiStatusData.workers.length >= 1, 'Deve listar ao menos 1 IA operária ativa');
+
+    const metaTestRes = await fetch(`${baseUrl}/api/admin/social/test-connection`, {
+      method: 'POST',
+      headers: { cookie: loginCookie }
+    });
+    assert.equal(metaTestRes.status, 200);
+    const metaTestData = await metaTestRes.json();
+    assert.ok(metaTestData.message, 'Teste de conexão Meta deve retornar diagnóstico claro');
+
   } finally {
     server.close();
   }

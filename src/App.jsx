@@ -186,7 +186,7 @@ export function App() {
   return (
     <div
       data-meal-mode={mealPeriod}
-      className="relative min-h-screen flex flex-col"
+      className="relative min-h-screen flex flex-col overflow-x-hidden"
       style={{ color: 'var(--ink-primary)' }}
     >
       <InteractiveMotionBackground mealPeriod={mealPeriod} />
@@ -262,21 +262,21 @@ export function App() {
         )}
       </div>
 
-      {/* Barra flutuante de sacola (somente quando há itens; acima da pílula mobile) */}
+      {/* Barra flutuante de sacola (posicionada sem sobrepor o botão de chat em nenhuma tela) */}
       {cartCount > 0 && !cartOpen && !isAdminRoute && (
-        <div className="fixed bottom-20 left-4 right-4 z-30 lg:bottom-6 lg:left-auto lg:right-24 max-w-xs ml-auto">
+        <div className="fixed bottom-[82px] left-3 right-[68px] sm:right-[162px] z-35 lg:bottom-5 lg:left-auto lg:right-48 lg:w-64">
           <button
             type="button"
             onClick={() => setCartOpen(true)}
-            className="flex items-center justify-between gap-3 w-full rounded-2xl surface-wood-steel text-white font-bold px-4 py-3 shadow-2xl transition hover:scale-[1.02] cursor-pointer ring-2 ring-[#DFB98B]/50"
+            className="flex items-center justify-between gap-2 w-full h-12 rounded-2xl surface-wood-steel text-white font-bold px-3.5 shadow-2xl transition hover:scale-[1.02] cursor-pointer ring-2 ring-[#DFB98B]/50"
           >
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#DFB98B] text-[#26170D] font-mono text-xs font-black">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#DFB98B] text-[#26170D] font-mono text-xs font-black">
                 {cartCount}
               </span>
-              <span className="text-xs font-extrabold">Ver Sacola</span>
+              <span className="text-xs font-extrabold truncate">Ver Sacola</span>
             </div>
-            <div className="flex items-center gap-1 text-[#F3DEC2] font-mono text-xs font-extrabold">
+            <div className="flex items-center gap-1 shrink-0 text-[#F3DEC2] font-mono text-xs font-extrabold">
               <span>{formatCurrency(cartTotalCents)}</span>
               <ChevronRight className="h-4 w-4" />
             </div>
@@ -288,13 +288,14 @@ export function App() {
         open={cartOpen}
         onClose={() => setCartOpen(false)}
         items={cart}
+        authUser={authUser}
         onUpdateQty={handleUpdateQty}
         onRemoveItem={(id) => setCart((prev) => prev.filter((i) => i.id !== id))}
         onClearCart={() => setCart([])}
         onNavigate={navigate}
       />
 
-      {!isAdminRoute && <UnifiedChatWidget crossToken={crossToken} />}
+      {!isAdminRoute && <UnifiedChatWidget crossToken={crossToken} hidden={cartOpen} />}
     </div>
   );
 }

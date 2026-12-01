@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import QRCode from 'qrcode';
-import { sanitizeText } from './security.js';
+import { FIELD_LIMITS, sanitizeText } from './security.js';
 
 export function calculateShippingDemo(cepRaw, subtotalCents, freeShippingMinCents = 8000) {
   const isFree = Number(subtotalCents) >= Number(freeShippingMinCents);
@@ -115,7 +115,7 @@ export async function createDemoOrder(db, payload, siteUrl) {
 
   const initialStatus = 'recebido';
   const now = Date.now();
-  const customerNotes = sanitizeText(payload.notes || '', 300);
+  const customerNotes = sanitizeText(payload.notes || '', FIELD_LIMITS.NOTES);
 
   const info = db.prepare(`
     INSERT INTO orders (
@@ -128,12 +128,12 @@ export async function createDemoOrder(db, payload, siteUrl) {
     ) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     orderCode,
-    sanitizeText(payload.customerName || 'Cliente Gastrô', 120),
-    sanitizeText(payload.customerEmail || 'cliente@lojamodelo.com.br', 120),
-    sanitizeText(payload.customerPhone || '', 40),
+    sanitizeText(payload.customerName || 'Cliente Gastrô', FIELD_LIMITS.NAME),
+    sanitizeText(payload.customerEmail || 'cliente@lojamodelo.com.br', FIELD_LIMITS.EMAIL),
+    sanitizeText(payload.customerPhone || '', FIELD_LIMITS.PHONE),
     sanitizeText(payload.customerCpf || '000.000.000-00', 20),
-    cepClean,
-    sanitizeText(payload.shippingAddress || 'Endereço de Entrega (Demonstração)', 240),
+    cepClean.slice(0, 8),
+    sanitizeText(payload.shippingAddress || 'Endereço de Entrega (Demonstração)', FIELD_LIMITS.ADDRESS),
     shippingMethod,
     shippingCents,
     deliveryType,

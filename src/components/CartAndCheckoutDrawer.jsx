@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Bike,
   CheckCircle2,
@@ -8,11 +8,13 @@ import {
   X
 } from 'lucide-react';
 import { apiRequest, formatCurrency } from '../lib/api.js';
+import { FIELD_LIMITS } from '../lib/limits.js';
 
 export function CartAndCheckoutDrawer({
   open,
   onClose,
   items,
+  authUser = null,
   onUpdateQty,
   onRemoveItem,
   onClearCart,
@@ -26,7 +28,7 @@ export function CartAndCheckoutDrawer({
   const [couponMsg, setCouponMsg] = useState('Cupom de boas-vindas MODELO10 pronto para usar!');
 
   const [customerName, setCustomerName] = useState('Cliente Demonstração');
-  const [customerEmail] = useState('cliente@lojamodelo.com.br');
+  const [customerEmail, setCustomerEmail] = useState('cliente@lojamodelo.com.br');
   const [customerPhone, setCustomerPhone] = useState('(81) 99999-0000');
   const [shippingAddress, setShippingAddress] = useState('Av. Gastronômica, 100 - Apto 302');
   const [notes, setNotes] = useState('');
@@ -34,6 +36,12 @@ export function CartAndCheckoutDrawer({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [orderResult, setOrderResult] = useState(null);
+
+  useEffect(() => {
+    if (authUser?.name) setCustomerName(authUser.name);
+    if (authUser?.email) setCustomerEmail(authUser.email);
+    if (authUser?.phone) setCustomerPhone(authUser.phone);
+  }, [authUser]);
 
   if (!open) return null;
 
@@ -93,7 +101,7 @@ export function CartAndCheckoutDrawer({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-[#1F1B18]/60 backdrop-blur-xs text-[#26272B]">
+    <div className="fixed inset-0 z-[55] flex justify-end bg-[#1F1B18]/60 backdrop-blur-xs text-[#26272B]">
       <div className="flex h-full w-full max-w-lg flex-col bg-[#FAF8F5] shadow-2xl border-l border-[#CFCAC0]">
         <div className="surface-wood-steel brushed-sheen flex items-center justify-between px-6 py-4 text-[#FAF6F0]">
           <div>
@@ -187,10 +195,11 @@ export function CartAndCheckoutDrawer({
                     <div className="flex gap-2">
                       <input
                         type="text"
+                        maxLength={FIELD_LIMITS.COUPON_CODE}
                         value={couponInput}
                         onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
                         placeholder="Cupom (ex: MODELO10)"
-                        className="flex-1 rounded-2xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs font-mono uppercase text-[#26272B] focus:border-[#7A5130] focus:outline-none"
+                        className="flex-1 min-w-0 rounded-2xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs font-mono uppercase text-[#26272B] focus:border-[#7A5130] focus:outline-none"
                       />
                       <button
                         type="button"
@@ -254,6 +263,7 @@ export function CartAndCheckoutDrawer({
                   <input
                     type="text"
                     required
+                    maxLength={FIELD_LIMITS.NAME}
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
                     className="mt-1 w-full rounded-2xl border border-[#CBC5BA] bg-white px-3.5 py-2 text-xs text-[#26272B] focus:border-[#7A5130] focus:outline-none"
@@ -265,6 +275,7 @@ export function CartAndCheckoutDrawer({
                   <input
                     type="tel"
                     required
+                    maxLength={FIELD_LIMITS.PHONE}
                     value={customerPhone}
                     onChange={(e) => setCustomerPhone(e.target.value)}
                     className="mt-1 w-full rounded-2xl border border-[#CBC5BA] bg-white px-3.5 py-2 text-xs text-[#26272B] focus:border-[#7A5130] focus:outline-none"
@@ -277,6 +288,7 @@ export function CartAndCheckoutDrawer({
                     <input
                       type="text"
                       required
+                      maxLength={FIELD_LIMITS.ADDRESS}
                       placeholder="Rua, número, complemento, bairro"
                       value={shippingAddress}
                       onChange={(e) => setShippingAddress(e.target.value)}
@@ -286,9 +298,13 @@ export function CartAndCheckoutDrawer({
                 )}
 
                 <div>
-                  <label className="text-[11px] font-bold text-[#5A5D64]">Observações para a Cozinha / Entrega</label>
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-bold text-[#5A5D64]">Observações para a Cozinha / Entrega</label>
+                    <span className="text-[10px] font-mono text-[#7E8087]">{notes.length}/{FIELD_LIMITS.NOTES}</span>
+                  </div>
                   <input
                     type="text"
+                    maxLength={FIELD_LIMITS.NOTES}
                     placeholder="Ex: Sem cebola, campainha quebrada..."
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}

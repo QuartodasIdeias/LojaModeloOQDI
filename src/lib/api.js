@@ -27,5 +27,5 @@ export function formatCurrency(cents) {
 }
 
 export function whatsappDemoUrl(extraText = 'Olá! Vi a Loja Modelo funcionando e quero saber como ter uma loja automatizada assim.') {
-  return `https://wa.me/558179050217?text=${encodeURIComponent(extraText)}`;
+  return `https://wa.me/5581979050217?text=${encodeURIComponent(extraText)}`;
 }

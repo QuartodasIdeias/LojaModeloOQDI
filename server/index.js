@@ -6,16 +6,24 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getDb } from './db.js';
 import {
+  FIELD_LIMITS,
   createRateLimiter,
   generateSessionToken,
   hashPassword,
   hashToken,
+  isValidEmail,
+  sanitizeSafeUrl,
   sanitizeText,
   securityHeaders,
   timingSafeSecretMatch,
   validateStrongPassword,
   verifyPassword
 } from './security.js';
+import {
+  generateWorkerAiReply,
+  getAiWorkerStatus,
+  saveAiWorkerSettings
+} from './ai-worker.js';
 import {
   appendMessage,
   buildSignedProductLink,
@@ -137,30 +145,22 @@ export function createApp(customDbPath) {
     next();
   }
 
-  // ===== Auth Routes =====
-  app.get('/api/auth/me', (req, res) => {
-    const user = getAuthUser(req);
-    if (!user) return res.json({ user: null });
+  function formatUserPayload(user) {
     const hierarchyInfo = ROLE_HIERARCHY[user.role] || { level: 10, label: user.role };
-    res.json({
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        role_label: hierarchyInfo.label,
-        role_level: hierarchyInfo.level
-      }
-    });
-  });
+    return {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      phone: user.phone || '',
+      avatar_url: user.avatar_url || '',
+      auth_provider: user.auth_provider || 'local',
+      role: user.role,
+      role_label: hierarchyInfo.label,
+      role_level: hierarchyInfo.level
+    };
+  }
 
-  app.post('/api/auth/login', authLimiter, (req, res) => {
-    const email = sanitizeText(req.body?.email, 120).toLowerCase();
-    const password = String(req.body?.password || '');
-    const user = db.prepare('SELECT * FROM users WHERE email = ? AND active = 1').get(email);
-    if (!user || !verifyPassword(password, user.password_hash, user.password_salt)) {
-      return res.status(401).json({ error: 'E-mail ou senha incorretos.' });
-    }
+  function issueUserSession(req, res, user) {
     const { raw, hash } = generateSessionToken();
     const now = Date.now();
     const expiresAt = now + 7 * 24 * 3600_000;
@@ -174,17 +174,172 @@ export function createApp(customDbPath) {
       maxAge: 7 * 24 * 3600_000
     });
 
-    const hierarchyInfo = ROLE_HIERARCHY[user.role] || { level: 10, label: user.role };
+    // Vincula nome e e-mail do usuário logado ao contato de chat ativo se existir
+    const sid = req.cookies?.lm_site_sid;
+    if (sid) {
+      db.prepare(`
+        UPDATE unified_contacts
+        SET display_name = ?, email = COALESCE(NULLIF(?, ''), email), last_seen_at = ?
+        WHERE site_session_id = ?
+      `).run(sanitizeText(user.name, FIELD_LIMITS.NAME), user.email, now, sid);
+    }
+
+    return formatUserPayload(user);
+  }
+
+  // ===== Auth Routes =====
+  app.get('/api/auth/config', (_req, res) => {
+    const row = db.prepare("SELECT value FROM store_settings WHERE key = 'google_client_id'").get();
+    const googleClientId = sanitizeText(row?.value || process.env.GOOGLE_CLIENT_ID || '', 240);
+    const demoMode = process.env.DEMO_MODE !== 'false';
     res.json({
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        role_label: hierarchyInfo.label,
-        role_level: hierarchyInfo.level
-      }
+      googleEnabled: Boolean(googleClientId || demoMode),
+      googleClientId,
+      googleMode: googleClientId ? 'oauth_live' : 'demo_instant'
     });
+  });
+
+  app.get('/api/auth/me', (req, res) => {
+    const user = getAuthUser(req);
+    if (!user) return res.json({ user: null });
+    const fullUser = db.prepare('SELECT id, name, email, phone, avatar_url, auth_provider, role, active FROM users WHERE id = ?').get(user.id);
+    if (!fullUser || !fullUser.active) return res.json({ user: null });
+    res.json({ user: formatUserPayload(fullUser) });
+  });
+
+  app.post('/api/auth/login', authLimiter, (req, res) => {
+    const email = sanitizeText(req.body?.email, FIELD_LIMITS.EMAIL).toLowerCase();
+    const password = String(req.body?.password || '').slice(0, FIELD_LIMITS.PASSWORD_MAX);
+    if (!isValidEmail(email) || !password) {
+      return res.status(400).json({ error: 'Informe um e-mail válido e sua senha.' });
+    }
+    const user = db.prepare('SELECT * FROM users WHERE email = ? AND active = 1').get(email);
+    if (!user || !verifyPassword(password, user.password_hash, user.password_salt)) {
+      return res.status(401).json({ error: 'E-mail ou senha incorretos.' });
+    }
+    const userPayload = issueUserSession(req, res, user);
+    res.json({ user: userPayload });
+  });
+
+  app.post('/api/auth/register', authLimiter, (req, res) => {
+    const name = sanitizeText(req.body?.name, FIELD_LIMITS.NAME);
+    const email = sanitizeText(req.body?.email, FIELD_LIMITS.EMAIL).toLowerCase();
+    const phone = sanitizeText(req.body?.phone || '', FIELD_LIMITS.PHONE);
+    const password = String(req.body?.password || '');
+
+    if (!name || name.length < 2) {
+      return res.status(400).json({ error: 'Informe seu nome completo (mínimo 2 caracteres).' });
+    }
+    if (!isValidEmail(email)) {
+      return res.status(400).json({ error: 'Informe um e-mail válido.' });
+    }
+    if (password.length < FIELD_LIMITS.PASSWORD_MIN || password.length > FIELD_LIMITS.PASSWORD_MAX) {
+      return res.status(400).json({
+        error: `A senha deve ter entre ${FIELD_LIMITS.PASSWORD_MIN} e ${FIELD_LIMITS.PASSWORD_MAX} caracteres.`
+      });
+    }
+
+    const exists = db.prepare('SELECT id FROM users WHERE email = ?').get(email);
+    if (exists) {
+      return res.status(409).json({ error: 'Já existe uma conta cadastrada com este e-mail. Faça login ou entre com Google.' });
+    }
+
+    const { hash, salt } = hashPassword(password);
+    const now = Date.now();
+    const info = db.prepare(`
+      INSERT INTO users (name, email, phone, role, password_hash, password_salt, auth_provider, active, created_at)
+      VALUES (?, ?, ?, 'cliente', ?, ?, 'local', 1, ?)
+    `).run(name, email, phone, hash, salt, now);
+
+    const created = db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid);
+    const userPayload = issueUserSession(req, res, created);
+    res.status(201).json({ user: userPayload, created: true });
+  });
+
+  app.post('/api/auth/google', authLimiter, async (req, res) => {
+    const row = db.prepare("SELECT value FROM store_settings WHERE key = 'google_client_id'").get();
+    const configuredClientId = sanitizeText(row?.value || process.env.GOOGLE_CLIENT_ID || '', 240);
+    const demoMode = process.env.DEMO_MODE !== 'false';
+
+    let googleSub = '';
+    let email = '';
+    let name = '';
+    let avatarUrl = '';
+    let isLiveOAuth = false;
+
+    const credential = sanitizeText(req.body?.credential || req.body?.idToken || '', 4000);
+    if (credential) {
+      if (!configuredClientId) {
+        return res.status(400).json({ error: 'Google Client ID ainda não configurado no servidor.' });
+      }
+      try {
+        const verifyRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`, {
+          signal: AbortSignal.timeout(7000)
+        });
+        if (!verifyRes.ok) {
+          return res.status(401).json({ error: 'Token Google inválido ou expirado.' });
+        }
+        const tokenInfo = await verifyRes.json();
+        if (tokenInfo.aud !== configuredClientId) {
+          return res.status(401).json({ error: 'Token Google não pertence a este aplicativo.' });
+        }
+        if (String(tokenInfo.email_verified) !== 'true') {
+          return res.status(401).json({ error: 'E-mail da conta Google não está verificado.' });
+        }
+        googleSub = sanitizeText(tokenInfo.sub, 120);
+        email = sanitizeText(tokenInfo.email, FIELD_LIMITS.EMAIL).toLowerCase();
+        name = sanitizeText(tokenInfo.name || email.split('@')[0], FIELD_LIMITS.NAME);
+        avatarUrl = sanitizeSafeUrl(tokenInfo.picture || '');
+        isLiveOAuth = true;
+      } catch {
+        return res.status(502).json({ error: 'Não foi possível validar o login com o Google agora. Tente novamente.' });
+      }
+    } else if (req.body?.demoGoogle === true && demoMode) {
+      email = sanitizeText(req.body?.email, FIELD_LIMITS.EMAIL).toLowerCase();
+      name = sanitizeText(req.body?.name || email.split('@')[0], FIELD_LIMITS.NAME);
+      if (!isValidEmail(email) || name.length < 2) {
+        return res.status(400).json({ error: 'Informe um nome e e-mail Google válidos para continuar.' });
+      }
+      googleSub = `demo_google_${crypto.createHash('sha256').update(email).digest('hex').slice(0, 24)}`;
+      avatarUrl = sanitizeSafeUrl(req.body?.avatarUrl || '');
+    } else {
+      return res.status(400).json({ error: 'Credencial Google obrigatória.' });
+    }
+
+    let user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
+    let created = false;
+
+    if (user) {
+      if (!user.active) {
+        return res.status(403).json({ error: 'Esta conta está desativada. Fale com a administração.' });
+      }
+      // Segurança: no modo demonstração sem OAuth real, bloqueia acesso direto a contas de equipe/admin
+      if (!isLiveOAuth && user.role !== 'cliente') {
+        return res.status(403).json({
+          error: 'Contas administrativas exigem senha ou Google OAuth oficial configurado em /admin.'
+        });
+      }
+      db.prepare(`
+        UPDATE users
+        SET google_sub = COALESCE(NULLIF(?, ''), google_sub),
+            avatar_url = COALESCE(NULLIF(?, ''), avatar_url),
+            auth_provider = CASE WHEN auth_provider = 'local' THEN 'google' ELSE auth_provider END
+        WHERE id = ?
+      `).run(googleSub, avatarUrl, user.id);
+      user = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id);
+    } else {
+      const randomPass = crypto.randomBytes(24).toString('base64url');
+      const { hash, salt } = hashPassword(randomPass);
+      const info = db.prepare(`
+        INSERT INTO users (name, email, phone, role, password_hash, password_salt, google_sub, avatar_url, auth_provider, active, created_at)
+        VALUES (?, ?, '', 'cliente', ?, ?, ?, ?, 'google', 1, ?)
+      `).run(name, email, hash, salt, googleSub, avatarUrl, Date.now());
+      user = db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid);
+      created = true;
+    }
+
+    const userPayload = issueUserSession(req, res, user);
+    res.status(created ? 201 : 200).json({ user: userPayload, created, mode: isLiveOAuth ? 'oauth_live' : 'demo_instant' });
   });
 
   app.post('/api/auth/logout', (req, res) => {
@@ -229,8 +384,14 @@ export function createApp(customDbPath) {
   // ===== Public Storefront & Banners APIs =====
   app.get('/api/public/bootstrap', (req, res) => {
     const settingsRows = db.prepare('SELECT key, value FROM store_settings').all();
-    const settings = Object.fromEntries(settingsRows.map((r) => [r.key, r.value]));
-    const activeMealPeriod = resolveActiveMealPeriod(settings, req.query);
+    const rawSettings = Object.fromEntries(settingsRows.map((r) => [r.key, r.value]));
+    const activeMealPeriod = resolveActiveMealPeriod(rawSettings, req.query);
+
+    // Segurança: nunca vazar chaves/segredos privados em endpoints públicos
+    const PRIVATE_SETTING_KEYS = new Set(['meta_app_secret', 'meta_access_token', 'ai_worker_api_key']);
+    const settings = Object.fromEntries(
+      Object.entries(rawSettings).filter(([k]) => !PRIVATE_SETTING_KEYS.has(k))
+    );
 
     const categories = db.prepare(`
       SELECT c.slug, c.name, c.description, COUNT(p.id) AS product_count,
@@ -574,17 +735,17 @@ export function createApp(customDbPath) {
       return res.status(400).json({ error: 'Slot de banner inválido. Opções: hero_top, promo_strip, video_showcase, footer_callout.' });
     }
 
-    const title = sanitizeText(req.body?.title, 200);
-    const mediaUrl = sanitizeText(req.body?.media_url, 600);
+    const title = sanitizeText(req.body?.title, FIELD_LIMITS.BANNER_TITLE);
+    const mediaUrl = sanitizeSafeUrl(req.body?.media_url);
     if (!title || !mediaUrl) {
-      return res.status(400).json({ error: 'Título e URL da mídia são obrigatórios.' });
+      return res.status(400).json({ error: 'Título e URL válida (http/https ou /) da mídia são obrigatórios.' });
     }
 
-    const subtitle = sanitizeText(req.body?.subtitle || '', 400);
+    const subtitle = sanitizeText(req.body?.subtitle || '', FIELD_LIMITS.BANNER_SUBTITLE);
     const mediaType = req.body?.media_type === 'video' ? 'video' : 'image';
-    const linkUrl = sanitizeText(req.body?.link_url || '', 500);
-    const buttonText = sanitizeText(req.body?.button_text || '', 80);
-    const badgeText = sanitizeText(req.body?.badge_text || '', 60);
+    const linkUrl = sanitizeSafeUrl(req.body?.link_url || '');
+    const buttonText = sanitizeText(req.body?.button_text || '', FIELD_LIMITS.BANNER_BTN);
+    const badgeText = sanitizeText(req.body?.badge_text || '', FIELD_LIMITS.BANNER_BADGE);
     const active = req.body?.active !== undefined ? (req.body.active ? 1 : 0) : 1;
     const sortOrder = Number.parseInt(req.body?.sort_order, 10) || 0;
 
@@ -601,13 +762,13 @@ export function createApp(customDbPath) {
     const banner = db.prepare('SELECT * FROM banners WHERE id = ?').get(id);
     if (!banner) return res.status(404).json({ error: 'Banner não encontrado.' });
 
-    const title = sanitizeText(req.body?.title ?? banner.title, 200);
-    const subtitle = sanitizeText(req.body?.subtitle ?? banner.subtitle, 400);
+    const title = sanitizeText(req.body?.title ?? banner.title, FIELD_LIMITS.BANNER_TITLE);
+    const subtitle = sanitizeText(req.body?.subtitle ?? banner.subtitle, FIELD_LIMITS.BANNER_SUBTITLE);
     const mediaType = req.body?.media_type ?? banner.media_type;
-    const mediaUrl = sanitizeText(req.body?.media_url ?? banner.media_url, 600);
-    const linkUrl = sanitizeText(req.body?.link_url ?? banner.link_url, 500);
-    const buttonText = sanitizeText(req.body?.button_text ?? banner.button_text, 80);
-    const badgeText = sanitizeText(req.body?.badge_text ?? banner.badge_text, 60);
+    const mediaUrl = sanitizeSafeUrl(req.body?.media_url ?? banner.media_url) || banner.media_url;
+    const linkUrl = req.body?.link_url !== undefined ? sanitizeSafeUrl(req.body.link_url) : banner.link_url;
+    const buttonText = sanitizeText(req.body?.button_text ?? banner.button_text, FIELD_LIMITS.BANNER_BTN);
+    const badgeText = sanitizeText(req.body?.badge_text ?? banner.badge_text, FIELD_LIMITS.BANNER_BADGE);
     const active = req.body?.active !== undefined ? (req.body.active ? 1 : 0) : banner.active;
     const sortOrder = req.body?.sort_order !== undefined ? Number(req.body.sort_order) : banner.sort_order;
 
@@ -656,15 +817,63 @@ export function createApp(customDbPath) {
 
     const fields = ['meta_app_id', 'meta_app_secret', 'meta_access_token', 'meta_ig_account_id', 'meta_fb_page_id'];
     for (const f of fields) {
-      if (req.body?.[f] !== undefined) {
-        upsert.run(f, sanitizeText(String(req.body[f]), 600));
+      if (req.body?.[f] !== undefined && String(req.body[f]).trim() !== '') {
+        upsert.run(f, sanitizeText(String(req.body[f]), 500));
       }
     }
 
-    const hasTokens = Boolean(req.body?.meta_access_token || db.prepare("SELECT value FROM store_settings WHERE key = 'meta_access_token'").get()?.value);
-    upsert.run('meta_connected', hasTokens ? 'true' : 'false');
+    const tokenVal = db.prepare("SELECT value FROM store_settings WHERE key = 'meta_access_token'").get()?.value || '';
+    const igVal = db.prepare("SELECT value FROM store_settings WHERE key = 'meta_ig_account_id'").get()?.value || '';
+    const fbVal = db.prepare("SELECT value FROM store_settings WHERE key = 'meta_fb_page_id'").get()?.value || '';
+    const connected = Boolean(tokenVal && (igVal || fbVal));
+    upsert.run('meta_connected', connected ? 'true' : 'false');
 
-    res.json({ ok: true });
+    res.json({
+      ok: true,
+      meta_connected: connected,
+      message: connected
+        ? 'Credenciais Meta (Instagram/Facebook) salvas e conta pronta para publicação!'
+        : 'Dados salvos. Para publicação real na Meta Graph API, informe o Token de Acesso e o ID do Instagram ou Página do Facebook.'
+    });
+  });
+
+  app.post('/api/admin/social/test-connection', requireManagerOrAdmin, async (_req, res) => {
+    const token = db.prepare("SELECT value FROM store_settings WHERE key = 'meta_access_token'").get()?.value || '';
+    const igId = db.prepare("SELECT value FROM store_settings WHERE key = 'meta_ig_account_id'").get()?.value || '';
+    const fbId = db.prepare("SELECT value FROM store_settings WHERE key = 'meta_fb_page_id'").get()?.value || '';
+
+    if (!token) {
+      return res.json({
+        connected: false,
+        mode: 'demo',
+        message: 'Modo Demonstração ativo: você pode gerar fila no Socialbot e simular publicações normalmente. Para publicar ao vivo no Instagram/Facebook, salve o Token da Meta.'
+      });
+    }
+
+    try {
+      const targetId = igId || fbId || 'me';
+      const resp = await fetch(
+        `https://graph.facebook.com/v20.0/${encodeURIComponent(targetId)}?fields=id,name,username&access_token=${encodeURIComponent(token)}`,
+        { signal: AbortSignal.timeout(7000) }
+      );
+      const data = await resp.json();
+      if (resp.ok && data?.id) {
+        db.prepare("INSERT INTO store_settings (key, value) VALUES ('meta_connected', 'true') ON CONFLICT(key) DO UPDATE SET value = 'true'").run();
+        return res.json({
+          connected: true,
+          mode: 'live',
+          account: { id: data.id, name: data.name || data.username || 'Conta Meta' },
+          message: `Conexão Meta verificada com sucesso: ${data.name || data.username || data.id}`
+        });
+      }
+      return res.status(400).json({
+        connected: false,
+        mode: 'error',
+        error: data?.error?.message || 'Token ou ID Meta inválido.'
+      });
+    } catch (err) {
+      return res.status(502).json({ connected: false, mode: 'error', error: `Erro ao consultar Meta API: ${err.message}` });
+    }
   });
 
   app.post('/api/admin/social/publish', requireManagerOrAdmin, async (req, res) => {
@@ -955,15 +1164,20 @@ export function createApp(customDbPath) {
       sid = crypto.randomBytes(16).toString('hex');
       res.cookie('lm_site_sid', sid, { httpOnly: true, sameSite: 'lax', maxAge: 30 * 24 * 3600_000 });
     }
-    const contact = getOrCreateSiteContact(db, sid);
-    const body = sanitizeText(req.body?.message, 1500);
+    const authUser = getAuthUser(req);
+    const contact = getOrCreateSiteContact(db, sid, authUser?.name || 'Visitante Gastrô');
+    const rawMsg = String(req.body?.message ?? '');
+    if (rawMsg.length > FIELD_LIMITS.CHAT_MSG) {
+      return res.status(400).json({ error: `Mensagem muito longa (máximo ${FIELD_LIMITS.CHAT_MSG} caracteres).` });
+    }
+    const body = sanitizeText(rawMsg, FIELD_LIMITS.CHAT_MSG);
     if (!body) return res.status(400).json({ error: 'Mensagem vazia.' });
 
     const userMsg = appendMessage(db, {
       contactId: contact.id,
       channel: 'site',
       direction: 'in',
-      senderName: contact.display_name,
+      senderName: authUser?.name || contact.display_name,
       body
     });
 
@@ -974,7 +1188,9 @@ export function createApp(customDbPath) {
 
     const history = listMessages(db, contact.id, 20);
     let replyText = '';
+    let aiWorkerLabel = '';
 
+    // 1. Se houver webhook n8n configurado, tenta primeiro
     if (process.env.N8N_CHAT_WEBHOOK_URL) {
       try {
         const resp = await fetch(process.env.N8N_CHAT_WEBHOOK_URL, {
@@ -986,30 +1202,87 @@ export function createApp(customDbPath) {
             message: body,
             history: history.map((m) => ({ role: m.direction === 'in' ? 'user' : 'assistant', channel: m.channel, content: m.body }))
           }),
-          signal: AbortSignal.timeout(12000)
+          signal: AbortSignal.timeout(10000)
         });
         if (resp.ok) {
           const data = await resp.json();
-          replyText = sanitizeText(data?.reply || data?.text || '', 2000);
+          replyText = sanitizeText(data?.reply || data?.text || '', 1500);
+          if (replyText) aiWorkerLabel = 'n8n Webhook IA';
         }
       } catch {
-        // Fallback local
+        // Fallback para IA operária
       }
     }
 
+    // 2. Pool de IAs Operárias (seleciona automaticamente a IA saudável com MENOR uso)
+    if (!replyText) {
+      const workerResult = await generateWorkerAiReply(db, {
+        contact,
+        userText: body,
+        history,
+        skipExternal: req.body?.skipExternalAi === true
+      });
+      if (workerResult?.text) {
+        replyText = workerResult.text;
+        aiWorkerLabel = workerResult.workerLabel;
+      }
+    }
+
+    // 3. Fallback local inteligente caso provedores externos estejam indisponíveis
     if (!replyText) {
       replyText = buildFoodAssistantReply(db, body, contact);
+      aiWorkerLabel = 'Assistente Local do Cardápio';
     }
 
     const botMsg = appendMessage(db, {
       contactId: contact.id,
       channel: 'site',
       direction: 'out',
-      senderName: 'Maria (Atendente Virtual)',
-      body: replyText
+      senderName: 'Maria (IA)',
+      body: replyText,
+      metadata: { aiWorker: aiWorkerLabel }
     });
 
-    res.json({ userMsg, botMsg, contact });
+    res.json({ userMsg, botMsg, contact, aiWorker: aiWorkerLabel });
+  });
+
+  // ===== Gestão das IAs Operárias do Chatbot (Admin / Gerência) =====
+  app.get('/api/admin/ai-worker/status', requireManagerOrAdmin, (_req, res) => {
+    res.json(getAiWorkerStatus(db));
+  });
+
+  app.put('/api/admin/ai-worker/config', requireAdmin, (req, res) => {
+    saveAiWorkerSettings(db, req.body || {});
+    res.json({
+      ...getAiWorkerStatus(db),
+      message: 'Configuração da IA operária atualizada com sucesso!'
+    });
+  });
+
+  app.post('/api/admin/ai-worker/test', requireManagerOrAdmin, async (req, res) => {
+    const prompt = sanitizeText(req.body?.message || 'Qual o prato mais rápido para o almoço hoje?', 240);
+    const result = await generateWorkerAiReply(db, {
+      contact: { display_name: 'Teste Admin', contact_code: 'LM-TEST' },
+      userText: prompt,
+      history: []
+    });
+    if (result?.text) {
+      return res.json({
+        ok: true,
+        reply: result.text,
+        workerId: result.workerId,
+        workerLabel: result.workerLabel,
+        latencyMs: result.latencyMs,
+        status: getAiWorkerStatus(db)
+      });
+    }
+    return res.json({
+      ok: true,
+      fallback: true,
+      reply: buildFoodAssistantReply(db, prompt, { display_name: 'Teste Admin' }),
+      workerLabel: 'Assistente Local do Cardápio (Fallback)',
+      status: getAiWorkerStatus(db)
+    });
   });
 
   // BOTÃO: "Assumir Atendimento" (Pausa o bot e envia a mensagem de transição exata)
@@ -1170,9 +1443,13 @@ export function createApp(customDbPath) {
     const banners = db.prepare('SELECT * FROM banners ORDER BY slot ASC, sort_order ASC').all();
 
     const settingsRows = db.prepare('SELECT key, value FROM store_settings').all();
-    const settings = Object.fromEntries(settingsRows.map((r) => [r.key, r.value]));
+    const rawSettings = Object.fromEntries(settingsRows.map((r) => [r.key, r.value]));
+    delete rawSettings.meta_app_secret;
+    delete rawSettings.meta_access_token;
+    delete rawSettings.ai_worker_api_key;
+    const settings = rawSettings;
 
-    const users = db.prepare('SELECT id, name, email, phone, role, active, created_at FROM users ORDER BY id ASC').all();
+    const users = db.prepare('SELECT id, name, email, phone, auth_provider, role, active, created_at FROM users ORDER BY id ASC').all();
     for (const u of users) {
       const h = ROLE_HIERARCHY[u.role] || { level: 10, label: u.role };
       u.role_label = h.label;
@@ -1194,7 +1471,7 @@ export function createApp(customDbPath) {
 
   // Cadastro de Pratos com Informações do Nicho Gastronômico
   app.post('/api/admin/products', requireManagerOrAdmin, (req, res) => {
-    const name = sanitizeText(req.body?.name, 180);
+    const name = sanitizeText(req.body?.name, FIELD_LIMITS.PRODUCT_NAME);
     if (!name) return res.status(400).json({ error: 'Nome do prato é obrigatório.' });
 
     const baseSlug = name
@@ -1206,25 +1483,25 @@ export function createApp(customDbPath) {
     const existingSlug = db.prepare('SELECT id FROM products WHERE slug = ?').get(baseSlug);
     const slug = existingSlug ? `${baseSlug}-${Date.now().toString().slice(-4)}` : baseSlug;
 
-    const sku = sanitizeText(req.body?.sku || `SKU-${Date.now().toString().slice(-5)}`, 60);
-    const brand = sanitizeText(req.body?.brand || 'Cozinha Artesanal', 80);
-    const categorySlug = sanitizeText(req.body?.category_slug || 'burgers', 80);
-    const shortDesc = sanitizeText(req.body?.short_description || name, 400);
-    const descHtml = String(req.body?.description_html || `<p>${shortDesc}</p>`).slice(0, 20000);
+    const sku = sanitizeText(req.body?.sku || `SKU-${Date.now().toString().slice(-5)}`, 40);
+    const brand = sanitizeText(req.body?.brand || 'Cozinha Artesanal', 60);
+    const categorySlug = sanitizeText(req.body?.category_slug || 'burgers', 50);
+    const shortDesc = sanitizeText(req.body?.short_description || name, FIELD_LIMITS.PRODUCT_DESC);
+    const descHtml = `<p>${escapeHtml(shortDesc)}</p>`;
     const priceCents = Math.max(0, Number.parseInt(req.body?.price_cents, 10) || 0);
     const origCents = Math.max(0, Number.parseInt(req.body?.original_price_cents, 10) || 0);
     const costCents = Math.max(0, Number.parseInt(req.body?.cost_cents, 10) || 0);
-    const stock = Math.max(0, Number.parseInt(req.body?.stock, 10) || 30);
-    const prepTimeMinutes = Math.max(1, Number.parseInt(req.body?.prep_time_minutes, 10) || 20);
-    const portionSize = sanitizeText(req.body?.portion_size || 'Individual', 100);
-    const ingredients = sanitizeText(req.body?.ingredients || '', 1000);
+    const stock = Math.max(0, Math.min(99999, Number.parseInt(req.body?.stock, 10) || 30));
+    const prepTimeMinutes = Math.max(1, Math.min(240, Number.parseInt(req.body?.prep_time_minutes, 10) || 20));
+    const portionSize = sanitizeText(req.body?.portion_size || 'Individual', FIELD_LIMITS.PORTION);
+    const ingredients = sanitizeText(req.body?.ingredients || '', FIELD_LIMITS.PRODUCT_INGREDIENTS);
     const dietaryTags = typeof req.body?.dietary_tags === 'string'
       ? req.body.dietary_tags
       : JSON.stringify(Array.isArray(req.body?.dietary_tags) ? req.body.dietary_tags : []);
     const customizationOptions = typeof req.body?.customization_options === 'string'
       ? req.body.customization_options
       : JSON.stringify(Array.isArray(req.body?.customization_options) ? req.body.customization_options : []);
-    const videoUrl = sanitizeText(req.body?.video_url || '', 600);
+    const videoUrl = sanitizeSafeUrl(req.body?.video_url || '');
     const mealPeriod = ['almoco', 'jantar', 'ambos'].includes(req.body?.meal_period) ? req.body.meal_period : 'ambos';
 
     const featured = req.body?.featured ? 1 : 0;
@@ -1263,20 +1540,20 @@ export function createApp(customDbPath) {
     const prod = db.prepare('SELECT * FROM products WHERE id = ?').get(id);
     if (!prod) return res.status(404).json({ error: 'Item não encontrado no cardápio.' });
 
-    const name = sanitizeText(req.body?.name ?? prod.name, 180);
-    const sku = sanitizeText(req.body?.sku ?? prod.sku, 60);
-    const brand = sanitizeText(req.body?.brand ?? prod.brand, 80);
-    const categorySlug = sanitizeText(req.body?.category_slug ?? prod.category_slug, 80);
-    const shortDesc = sanitizeText(req.body?.short_description ?? prod.short_description, 400);
-    const priceCents = Number.isFinite(Number(req.body?.price_cents)) ? Number(req.body.price_cents) : prod.price_cents;
-    const origCents = Number.isFinite(Number(req.body?.original_price_cents)) ? Number(req.body.original_price_cents) : prod.original_price_cents;
-    const costCents = Number.isFinite(Number(req.body?.cost_cents)) ? Number(req.body.cost_cents) : prod.cost_cents;
-    const stock = Number.isFinite(Number(req.body?.stock)) ? Number(req.body.stock) : prod.stock;
-    const prepTimeMinutes = req.body?.prep_time_minutes ? Number(req.body.prep_time_minutes) : prod.prep_time_minutes;
-    const portionSize = sanitizeText(req.body?.portion_size ?? prod.portion_size, 100);
-    const ingredients = sanitizeText(req.body?.ingredients ?? prod.ingredients, 1000);
+    const name = sanitizeText(req.body?.name ?? prod.name, FIELD_LIMITS.PRODUCT_NAME);
+    const sku = sanitizeText(req.body?.sku ?? prod.sku, 40);
+    const brand = sanitizeText(req.body?.brand ?? prod.brand, 60);
+    const categorySlug = sanitizeText(req.body?.category_slug ?? prod.category_slug, 50);
+    const shortDesc = sanitizeText(req.body?.short_description ?? prod.short_description, FIELD_LIMITS.PRODUCT_DESC);
+    const priceCents = Number.isFinite(Number(req.body?.price_cents)) ? Math.max(0, Number(req.body.price_cents)) : prod.price_cents;
+    const origCents = Number.isFinite(Number(req.body?.original_price_cents)) ? Math.max(0, Number(req.body.original_price_cents)) : prod.original_price_cents;
+    const costCents = Number.isFinite(Number(req.body?.cost_cents)) ? Math.max(0, Number(req.body.cost_cents)) : prod.cost_cents;
+    const stock = Number.isFinite(Number(req.body?.stock)) ? Math.max(0, Math.min(99999, Number(req.body.stock))) : prod.stock;
+    const prepTimeMinutes = req.body?.prep_time_minutes ? Math.max(1, Math.min(240, Number(req.body.prep_time_minutes))) : prod.prep_time_minutes;
+    const portionSize = sanitizeText(req.body?.portion_size ?? prod.portion_size, FIELD_LIMITS.PORTION);
+    const ingredients = sanitizeText(req.body?.ingredients ?? prod.ingredients, FIELD_LIMITS.PRODUCT_INGREDIENTS);
     const dietaryTags = req.body?.dietary_tags ? (typeof req.body.dietary_tags === 'string' ? req.body.dietary_tags : JSON.stringify(req.body.dietary_tags)) : prod.dietary_tags;
-    const videoUrl = req.body?.video_url !== undefined ? sanitizeText(req.body.video_url, 600) : (prod.video_url || '');
+    const videoUrl = req.body?.video_url !== undefined ? sanitizeSafeUrl(req.body.video_url) : (prod.video_url || '');
     const mealPeriod = ['almoco', 'jantar', 'ambos'].includes(req.body?.meal_period) ? req.body.meal_period : (prod.meal_period || 'ambos');
     const active = req.body?.active !== undefined ? (req.body.active ? 1 : 0) : prod.active;
     const featured = req.body?.featured !== undefined ? (req.body.featured ? 1 : 0) : prod.featured;
@@ -1337,7 +1614,7 @@ export function createApp(customDbPath) {
     const allowed = [
       'store_name', 'store_tagline', 'whatsapp_number', 'instagram_handle',
       'free_shipping_min_cents', 'prep_time_avg', 'delivery_fee_cents',
-      'opening_hours', 'store_address', 'demo_banner_text',
+      'opening_hours', 'store_address', 'demo_banner_text', 'google_client_id',
       'lunch_start_hour', 'lunch_end_hour', 'dinner_start_hour', 'dinner_end_hour', 'active_mode_override'
     ];
     const upsert = db.prepare(`
@@ -1346,11 +1623,15 @@ export function createApp(customDbPath) {
     `);
     for (const k of allowed) {
       if (req.body?.[k] !== undefined) {
-        upsert.run(k, sanitizeText(String(req.body[k]), 400));
+        upsert.run(k, sanitizeText(String(req.body[k]), 240));
       }
     }
     const settingsRows = db.prepare('SELECT key, value FROM store_settings').all();
-    res.json({ settings: Object.fromEntries(settingsRows.map((r) => [r.key, r.value])) });
+    const rawSettings = Object.fromEntries(settingsRows.map((r) => [r.key, r.value]));
+    delete rawSettings.meta_app_secret;
+    delete rawSettings.meta_access_token;
+    delete rawSettings.ai_worker_api_key;
+    res.json({ settings: rawSettings });
   });
 
   // Gestão de Hierarquia de Usuários (Admin > Gerência 1-4 > Funcionário > Cliente)
@@ -1455,8 +1736,8 @@ export function createApp(customDbPath) {
 
   app.post('/api/admin/finance/transactions', requireManagerOrAdmin, (req, res) => {
     const type = req.body?.type === 'receita' ? 'receita' : 'despesa';
-    const category = sanitizeText(req.body?.category || 'Geral', 60);
-    const description = sanitizeText(req.body?.description, 200);
+    const category = sanitizeText(req.body?.category || 'Geral', FIELD_LIMITS.FINANCE_CAT);
+    const description = sanitizeText(req.body?.description, FIELD_LIMITS.FINANCE_DESC);
     const amountCents = Math.max(1, Number.parseInt(req.body?.amount_cents, 10) || 0);
     const paymentMethod = sanitizeText(req.body?.payment_method || 'pix', 40);
     if (!description) return res.status(400).json({ error: 'Descrição obrigatória.' });
