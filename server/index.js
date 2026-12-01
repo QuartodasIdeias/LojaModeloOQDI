@@ -1338,7 +1338,7 @@ function buildFoodAssistantReply(db, userText, contact) {
 const isDirect = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isDirect) {
   const app = createApp();
-  app.listen(PORT, () => {
-    console.log(`Loja Modelo Gastronomia rodando em http://localhost:${PORT}`);
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Loja Modelo Gastronomia rodando em http://0.0.0.0:${PORT}`);
   });
 }

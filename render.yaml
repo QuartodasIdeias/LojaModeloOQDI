@@ -9,6 +9,8 @@ services:
         value: production
       - key: PORT
         value: 3090
+      - key: SITE_URL
+        value: https://lojamodelo-gastro.onrender.com
       - key: DEMO_MODE
         value: "true"
       - key: STORE_NAME
