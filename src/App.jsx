@@ -45,6 +45,13 @@ export function App() {
   const [loadingProducts, setLoadingProducts] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [cartOpen, setCartOpen] = useState(false);
+  const [authUser, setAuthUser] = useState(null);
+
+  useEffect(() => {
+    apiRequest('/api/auth/me')
+      .then((res) => setAuthUser(res.user || null))
+      .catch(() => {});
+  }, []);
 
   const [cart, setCart] = useState(() => {
     try {
@@ -148,7 +155,7 @@ export function App() {
 
   let content = null;
   if (isAdminRoute) {
-    content = <AdminDashboard onNavigate={navigate} />;
+    content = <AdminDashboard onNavigate={navigate} authUser={authUser} onAuthChange={setAuthUser} />;
   } else if (route.startsWith('/rastreio/') || route.startsWith('/pedido/')) {
     const code = decodeURIComponent(route.replace(/^\/(rastreio|pedido)\//, '').split('/')[0]);
     content = <LiveOrderTrackerPage orderCode={code} onNavigate={navigate} />;
@@ -196,6 +203,8 @@ export function App() {
         mealPeriod={mealPeriod}
         route={route}
         settings={settings}
+        authUser={authUser}
+        onAuthChange={setAuthUser}
       />
 
       {/* Área principal deslocada pela sidebar fixa no PC (exceto em /admin) */}

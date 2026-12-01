@@ -6,16 +6,19 @@ import {
   Flame,
   Heart,
   Home,
+  LogIn,
+  LogOut,
   MessageCircle,
   Moon,
   Search,
+  ShieldCheck,
   ShoppingBag,
   Sun,
   User,
   UtensilsCrossed,
   X
 } from 'lucide-react';
-import { formatCurrency, whatsappDemoUrl } from '../lib/api.js';
+import { apiRequest, formatCurrency, whatsappDemoUrl } from '../lib/api.js';
 
 export function DemoBannerAndNav({
   categories = [],
@@ -28,28 +31,66 @@ export function DemoBannerAndNav({
   activeCategory = 'todos',
   mealPeriod = 'almoco',
   route = '/',
-  settings = {}
+  settings = {},
+  authUser = null,
+  onAuthChange
 }) {
   const [showTrackModal, setShowTrackModal] = useState(false);
   const [showBellPopover, setShowBellPopover] = useState(false);
-  const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showAccountModal, setShowAccountModal] = useState(false);
   const [trackInput, setTrackInput] = useState('');
+
+  // Estado do login dentro do modal de conta
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [loginError, setLoginError] = useState('');
+  const [loggingIn, setLoggingIn] = useState(false);
+
   const mobileSearchRef = useRef(null);
   const desktopSearchRef = useRef(null);
 
   const isDinner = mealPeriod === 'jantar';
   const isAdminRoute = route === '/admin';
+  const isStaff = Boolean(authUser && authUser.role !== 'cliente');
 
-  // Na rota /admin, não exibe a barra/sidebar pública do cliente
   if (isAdminRoute) return null;
 
   function handleTrackSubmit(e) {
     e.preventDefault();
     if (trackInput.trim()) {
       setShowTrackModal(false);
-      setShowProfileModal(false);
+      setShowAccountModal(false);
       onNavigate(`/rastreio/${encodeURIComponent(trackInput.trim().toUpperCase())}`);
     }
+  }
+
+  async function handleAccountLogin(e) {
+    e.preventDefault();
+    setLoginError('');
+    setLoggingIn(true);
+    try {
+      const res = await apiRequest('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email: loginEmail.trim(), password: loginPassword })
+      });
+      onAuthChange?.(res.user);
+      setLoginPassword('');
+      setShowAccountModal(false);
+      // Se for conta de administrador, gerência (1-4) ou funcionário, abre a Área Administrativa completa!
+      if (res.user && res.user.role !== 'cliente') {
+        onNavigate('/admin');
+      }
+    } catch (err) {
+      setLoginError(err.message || 'E-mail ou senha inválidos.');
+    } finally {
+      setLoggingIn(false);
+    }
+  }
+
+  async function handleAccountLogout() {
+    await apiRequest('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    onAuthChange?.(null);
+    setShowAccountModal(false);
   }
 
   function jumpToSection(sectionId) {
@@ -105,7 +146,6 @@ export function DemoBannerAndNav({
             </div>
           </button>
 
-          {/* Indicador limpo de horário e status */}
           <div
             className="mt-3.5 flex items-center justify-between rounded-xl px-3 py-2 text-[11px] font-semibold border"
             style={{
@@ -213,7 +253,7 @@ export function DemoBannerAndNav({
           </div>
         </nav>
 
-        {/* Rodapé da Sidebar: Sacola & Suporte */}
+        {/* Rodapé da Sidebar: Sacola, Conta/Login e Suporte */}
         <div className="p-4 border-t space-y-2" style={{ borderColor: 'var(--sidebar-border)' }}>
           <button
             type="button"
@@ -231,15 +271,45 @@ export function DemoBannerAndNav({
             <span className="font-mono">{formatCurrency(cartTotalCents)}</span>
           </button>
 
+          {/* Atalho Administrativo só aparece quando logado como Staff/Gerente/Admin */}
+          {isStaff && (
+            <button
+              type="button"
+              onClick={() => onNavigate('/admin')}
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-extrabold transition cursor-pointer"
+              style={{
+                backgroundColor: isDinner ? 'rgba(223,185,139,0.16)' : '#EFE7DC',
+                borderColor: isDinner ? '#DFB98B' : '#8B5A2B',
+                color: isDinner ? '#F3DEC2' : '#5E3B1E'
+              }}
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              <span>Área Administrativa</span>
+            </button>
+          )}
+
+          {/* Botão Clean de Conta / Login (para Cliente ou Equipe entrar) */}
+          <button
+            type="button"
+            onClick={() => setShowAccountModal(true)}
+            className="flex w-full items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-bold transition cursor-pointer"
+            style={{
+              borderColor: 'var(--sidebar-border)',
+              color: 'var(--sidebar-ink)'
+            }}
+          >
+            {authUser ? <User className="h-3.5 w-3.5" /> : <LogIn className="h-3.5 w-3.5" />}
+            <span className="truncate max-w-[170px]">
+              {authUser ? authUser.name.split(' ')[0] : 'Entrar / Minha Conta'}
+            </span>
+          </button>
+
           <a
             href={whatsappDemoUrl()}
             target="_blank"
             rel="noreferrer"
-            className="flex w-full items-center justify-center gap-1.5 rounded-xl border py-2 text-[11px] font-semibold transition"
-            style={{
-              borderColor: 'var(--sidebar-border)',
-              color: 'var(--sidebar-muted)'
-            }}
+            className="flex w-full items-center justify-center gap-1.5 rounded-xl py-1.5 text-[11px] font-semibold transition opacity-80 hover:opacity-100"
+            style={{ color: 'var(--sidebar-muted)' }}
           >
             <MessageCircle className="h-3.5 w-3.5" />
             <span>Ajuda no WhatsApp</span>
@@ -258,7 +328,6 @@ export function DemoBannerAndNav({
         }}
       >
         <div className="flex items-center gap-2.5 px-3.5 py-2.5">
-          {/* [ Logo ] */}
           <button
             type="button"
             onClick={() => onNavigate('/')}
@@ -280,7 +349,6 @@ export function DemoBannerAndNav({
             </span>
           </button>
 
-          {/* [ Pesquisa 🔍 ] */}
           <div className="relative flex-1 min-w-0">
             <input
               ref={mobileSearchRef}
@@ -306,7 +374,6 @@ export function DemoBannerAndNav({
             />
           </div>
 
-          {/* [ 🔔 Sino / Avisos & Turno ] */}
           <button
             type="button"
             onClick={() => setShowBellPopover((v) => !v)}
@@ -323,7 +390,6 @@ export function DemoBannerAndNav({
           </button>
         </div>
 
-        {/* Popover do Sino (Avisos, Cupom e Turno Almoço/Jantar) */}
         {showBellPopover && (
           <div
             className="mx-3.5 mb-3 rounded-2xl border p-3.5 text-xs shadow-xl space-y-2"
@@ -357,8 +423,7 @@ export function DemoBannerAndNav({
       </header>
 
       {/* ========================================================
-          MOBILE BOTTOM FLOATING PILL DOCK — FIEL AO DESENHO!
-          [ 🏠 ] [ 🔍 ] [ 🛍️ ] [ 👤 ]
+          MOBILE BOTTOM FLOATING PILL DOCK — [🏠] [🔍] [🛍️] [👤]
           ======================================================== */}
       <div className="fixed bottom-3.5 left-4 right-4 z-40 lg:hidden pointer-events-none">
         <nav
@@ -411,18 +476,21 @@ export function DemoBannerAndNav({
 
           <button
             type="button"
-            onClick={() => setShowProfileModal(true)}
-            className="flex flex-col items-center gap-0.5 px-3 py-1 transition cursor-pointer"
-            style={{ color: route.startsWith('/rastreio/') ? 'var(--dock-active)' : 'var(--dock-ink)' }}
+            onClick={() => setShowAccountModal(true)}
+            className="relative flex flex-col items-center gap-0.5 px-3 py-1 transition cursor-pointer"
+            style={{ color: authUser || route.startsWith('/rastreio/') ? 'var(--dock-active)' : 'var(--dock-ink)' }}
           >
             <User className="h-5 w-5" />
-            <span className="text-[10px] font-bold">Pedidos</span>
+            {isStaff && (
+              <span className="absolute top-0.5 right-2 h-2 w-2 rounded-full bg-emerald-500" />
+            )}
+            <span className="text-[10px] font-bold">{authUser ? 'Conta' : 'Entrar'}</span>
           </button>
         </nav>
       </div>
 
-      {/* Modal Perfil / Acompanhar Pedido (Cliente) */}
-      {(showTrackModal || showProfileModal) && (
+      {/* Modal Acompanhar Pedido Rápido */}
+      {showTrackModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1B18]/65 p-4 backdrop-blur-sm">
           <div
             className="w-full max-w-md rounded-3xl border p-6 shadow-2xl space-y-4"
@@ -439,56 +507,169 @@ export function DemoBannerAndNav({
               </h3>
               <button
                 type="button"
-                onClick={() => {
-                  setShowTrackModal(false);
-                  setShowProfileModal(false);
-                }}
+                onClick={() => setShowTrackModal(false)}
+                className="rounded-full p-1 opacity-70 hover:opacity-100 cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form onSubmit={handleTrackSubmit} className="space-y-3">
+              <input
+                type="text"
+                required
+                placeholder="Digite o código (ex: LMG-123456)"
+                value={trackInput}
+                onChange={(e) => setTrackInput(e.target.value)}
+                className="w-full rounded-2xl border bg-white px-4 py-2.5 font-mono text-sm uppercase text-[#26272B] focus:outline-none"
+                style={{ borderColor: 'var(--border-metal)' }}
+              />
+              <button
+                type="submit"
+                className="w-full rounded-2xl py-3 text-sm font-bold text-white shadow-md cursor-pointer"
+                style={{ backgroundColor: 'var(--wood-deep)' }}
+              >
+                Ver Status ao Vivo
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Conta & Login Unificado (Funciona igual no Mobile e no PC) */}
+      {showAccountModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1B18]/65 p-4 backdrop-blur-sm overflow-y-auto">
+          <div
+            className="w-full max-w-md rounded-3xl border p-6 shadow-2xl space-y-5 my-6"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-metal)',
+              color: 'var(--ink-primary)'
+            }}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-lg font-bold flex items-center gap-2">
+                <User className="h-5 w-5" style={{ color: 'var(--wood-primary)' }} />
+                {authUser ? 'Minha Conta' : 'Entrar na Conta'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowAccountModal(false)}
                 className="rounded-full p-1 opacity-70 hover:opacity-100 cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <p className="text-xs leading-relaxed" style={{ color: 'var(--ink-muted)' }}>
-              Informe o código do seu pedido para acompanhar cada etapa do preparo na cozinha em tempo real.
-            </p>
+            {authUser ? (
+              <div className="space-y-4">
+                <div
+                  className="rounded-2xl border p-4 space-y-1"
+                  style={{ backgroundColor: 'var(--bg-subtle)', borderColor: 'var(--border-metal)' }}
+                >
+                  <div className="font-bold text-sm">{authUser.name}</div>
+                  <div className="text-xs opacity-75">{authUser.email}</div>
+                  <span
+                    className="mt-1 inline-block rounded-full px-2.5 py-0.5 text-[10px] font-extrabold"
+                    style={{ backgroundColor: 'var(--accent-pill)', color: 'var(--accent-text)' }}
+                  >
+                    {authUser.role_label || authUser.role}
+                  </span>
+                </div>
 
-            <form onSubmit={handleTrackSubmit} className="space-y-3">
-              <div>
-                <label className="text-[11px] font-bold uppercase" style={{ color: 'var(--ink-muted)' }}>
-                  Código do Pedido
-                </label>
+                {/* Área Administrativa só fica visível quando logado como Admin/Gerência/Funcionário */}
+                {isStaff && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowAccountModal(false);
+                      onNavigate('/admin');
+                    }}
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-2xl py-3 text-xs font-extrabold text-white shadow-lg cursor-pointer"
+                    style={{ backgroundColor: 'var(--wood-deep)' }}
+                  >
+                    <ShieldCheck className="h-4 w-4 text-[#DFB98B]" />
+                    Abrir Área Administrativa Completa
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleAccountLogout}
+                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-2xl border border-red-300 bg-red-50 py-2.5 text-xs font-bold text-red-800 hover:bg-red-100 transition cursor-pointer"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  Sair da Conta
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleAccountLogin} className="space-y-3">
+                {loginError && (
+                  <div className="rounded-xl border border-red-300 bg-red-50 p-2.5 text-xs text-red-800">
+                    {loginError}
+                  </div>
+                )}
+                <div>
+                  <label className="text-[11px] font-bold uppercase" style={{ color: 'var(--ink-muted)' }}>
+                    E-mail
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    placeholder="seu@email.com"
+                    value={loginEmail}
+                    onChange={(e) => setLoginEmail(e.target.value)}
+                    className="mt-1 w-full rounded-2xl border bg-white px-4 py-2.5 text-xs text-[#26272B] focus:outline-none"
+                    style={{ borderColor: 'var(--border-metal)' }}
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold uppercase" style={{ color: 'var(--ink-muted)' }}>
+                    Senha
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    placeholder="••••••••"
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    className="mt-1 w-full rounded-2xl border bg-white px-4 py-2.5 text-xs text-[#26272B] focus:outline-none"
+                    style={{ borderColor: 'var(--border-metal)' }}
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={loggingIn}
+                  className="w-full rounded-2xl py-3 text-xs font-extrabold text-white shadow-md cursor-pointer disabled:opacity-50"
+                  style={{ backgroundColor: 'var(--wood-deep)' }}
+                >
+                  {loggingIn ? 'Entrando...' : 'Entrar'}
+                </button>
+              </form>
+            )}
+
+            {/* Rastreio Rápido de Pedido */}
+            <div className="border-t pt-4 space-y-2.5" style={{ borderColor: 'var(--border-metal)' }}>
+              <div className="text-xs font-bold flex items-center gap-1.5">
+                <Bike className="h-4 w-4" style={{ color: 'var(--wood-primary)' }} />
+                Acompanhar um Pedido
+              </div>
+              <form onSubmit={handleTrackSubmit} className="flex gap-2">
                 <input
                   type="text"
-                  required
-                  placeholder="Ex: LMG-123456"
+                  placeholder="Código (ex: LMG-123456)"
                   value={trackInput}
                   onChange={(e) => setTrackInput(e.target.value)}
-                  className="mt-1 w-full rounded-2xl border bg-white px-4 py-2.5 font-mono text-sm uppercase text-[#26272B] placeholder:text-[#96989F] focus:outline-none"
+                  className="flex-1 rounded-xl border bg-white px-3 py-2 font-mono text-xs uppercase text-[#26272B] focus:outline-none"
                   style={{ borderColor: 'var(--border-metal)' }}
                 />
-              </div>
-
-              <button
-                type="submit"
-                className="w-full rounded-2xl py-3 text-sm font-bold text-white transition shadow-md cursor-pointer"
-                style={{ backgroundColor: 'var(--wood-deep)' }}
-              >
-                Ver Status ao Vivo
-              </button>
-            </form>
-
-            <div className="border-t pt-3 flex items-center justify-between text-xs" style={{ borderColor: 'var(--border-metal)' }}>
-              <span style={{ color: 'var(--ink-muted)' }}>Precisa de ajuda?</span>
-              <a
-                href={whatsappDemoUrl()}
-                target="_blank"
-                rel="noreferrer"
-                className="font-bold underline"
-                style={{ color: 'var(--wood-primary)' }}
-              >
-                Falar no WhatsApp
-              </a>
+                <button
+                  type="submit"
+                  className="rounded-xl px-4 py-2 text-xs font-bold text-white cursor-pointer"
+                  style={{ backgroundColor: 'var(--wood-primary)' }}
+                >
+                  Rastrear
+                </button>
+              </form>
             </div>
           </div>
         </div>
