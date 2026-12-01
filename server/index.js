@@ -1817,43 +1817,56 @@ function escapeHtml(s = '') {
 
 function buildFoodAssistantReply(db, userText, contact) {
   const q = userText.toLowerCase();
+  const parts = [];
 
-  // Dúvidas de pratos, burgers, pizzas, ingredientes
-  if (/card[aá]pio|burger|hamb[uú]rguer|pizza|massa|fettuccine|risoto|sobremesa|doce|bebida|suco|cerveja/i.test(q)) {
-    const terms = q.replace(/[^\w\sáéíóúâêôãõç]/gi, ' ').split(/\s+/).filter((w) => w.length >= 3);
+  // 1. Recomendações ou busca de pratos
+  if (/prato|recomen|suger|card[aá]pio|comer|almo[cç]o|jantar|burger|hamb[uú]rguer|pizza|massa|fettuccine|risoto|sobremesa|doce|bebida|suco|cerveja|combo/i.test(q)) {
+    const terms = q.replace(/[^\w\sáéíóúâêôãõç]/gi, ' ').split(/\s+/).filter((w) => w.length >= 4 && !/prato|recomenda|hoje|qual|voce|você|ativo|cupom|temos/i.test(w));
     let matches = [];
     for (const t of terms) {
       matches = db.prepare(`
-        SELECT slug, name, price_cents, prep_time_minutes, portion_size FROM products
+        SELECT slug, name, price_cents, prep_time_minutes FROM products
         WHERE active = 1 AND (LOWER(name) LIKE ? OR LOWER(category_slug) LIKE ?)
         LIMIT 3
       `).all(`%${t}%`, `%${t}%`);
       if (matches.length > 0) break;
     }
+    if (matches.length === 0) {
+      matches = db.prepare(`
+        SELECT slug, name, price_cents, prep_time_minutes FROM products
+        WHERE active = 1
+        ORDER BY featured DESC, (original_price_cents - price_cents) DESC
+        LIMIT 3
+      `).all();
+    }
     if (matches.length > 0) {
       const list = matches
-        .map((m) => `• ${m.name} — R$ ${(m.price_cents / 100).toFixed(2).replace('.', ',')} (${m.prep_time_minutes} min de preparo)`)
+        .map((m) => `• ${m.name} — R$ ${(m.price_cents / 100).toFixed(2).replace('.', ',')} (${m.prep_time_minutes} min)`)
         .join('\n');
-      return `Aqui estão algumas delícias do nosso cardápio que combinam com o que você procura:\n${list}\n\nVocê pode clicar no prato para ver ingredientes e pedir agora mesmo! Quer que eu te indique um combo promocional?`;
+      parts.push(`Hoje recomendo estes destaques fresquinhos do nosso Chef:\n${list}`);
     }
   }
 
-  // Dúvidas sobre tempo de preparo ou entrega
+  // 2. Cupom e pagamento
+  if (/cupom|desconto|promo|pagamento|pix|cart[aã]o/i.test(q)) {
+    parts.push('Temos o cupom MODELO10 ativo (10% OFF em pedidos acima de R$ 40) e entrega grátis acima de R$ 80! Aceitamos Pix, Cartão e Dinheiro.');
+  }
+
+  // 3. Tempo de preparo ou entrega
   if (/tempo|demora|quanto tempo|preparo|entrega|frete/i.test(q)) {
-    return `Nosso tempo médio de preparo artesanal é de 20 a 30 minutos! Assim que você finaliza o pedido, pode acompanhar cada etapa ao vivo na nossa tela de rastreamento do pedido. Entregamos quentinho na sua porta ou você pode retirar no balcão.`;
+    parts.push('Nosso tempo médio de preparo artesanal é de 20 a 30 minutos, com entrega rápida ou retirada grátis no balcão.');
   }
 
-  // Acompanhamento / Rastreio
-  if (/rastre|onde est[aá]|status|meu pedido/i.test(q)) {
-    return `Você pode acompanhar seu pedido em tempo real digitando o código do pedido (ex: LMG-123456) ou clicando em "Acompanhar Pedido" logo após finalizar sua sacola!`;
+  // 4. Rastreio / status do pedido
+  if (/rastre|onde est[aá]|status|meu pedido|lmg-/i.test(q)) {
+    parts.push('Você pode acompanhar cada etapa do preparo ao vivo na aba "Acompanhar Pedido" usando o código do pedido (ex: LMG-123456).');
   }
 
-  // Cupom e pagamento
-  if (/cupom|desconto|pagamento|pix|cart[aã]o/i.test(q)) {
-    return `Aceitamos Pix, Cartão de Crédito e Débito! Temos o cupom MODELO10 que dá 10% de desconto em pedidos acima de R$ 40. Pode testar no carrinho!`;
+  if (parts.length > 0) {
+    return parts.join('\n\n');
   }
 
-  return `Perfeito! Estou à disposição para tirar qualquer dúvida sobre nossos pratos artesanais, ingredientes, tempo de produção ou acompanhar seu pedido. Se precisar de ajuda especial, um dos nossos atendentes pode assumir a qualquer instante!`;
+  return `Olá! Estou à disposição para indicar pratos do nosso cardápio, informar ingredientes, cupons ativos (como MODELO10) ou acompanhar seu pedido. Se precisar, um dos nossos colaboradores pode assumir seu atendimento a qualquer momento!`;
 }
 
 // Inicia servidor se executado diretamente

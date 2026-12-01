@@ -208,11 +208,11 @@ function buildRestaurantSystemPrompt(db, contact, userText, settings) {
   const store = Object.fromEntries(storeRows.map((r) => [r.key, r.value]));
 
   const products = db.prepare(`
-    SELECT name, category_slug, price_cents, original_price_cents, prep_time_minutes, portion_size, meal_period, ingredients
+    SELECT name, category_slug, price_cents, original_price_cents, prep_time_minutes, portion_size, meal_period
     FROM products
     WHERE active = 1
     ORDER BY featured DESC, id ASC
-    LIMIT 24
+    LIMIT 14
   `).all();
 
   const coupons = db.prepare('SELECT code, discount_type, discount_value, min_order_cents FROM coupons WHERE active = 1').all();
@@ -258,7 +258,7 @@ REGRAS OBRIGATÓRIAS:
 4. Nunca use markdown pesado nem código HTML. Se o cliente pedir algo que exija humano (ex: cancelamento, alteração especial ou reclamação), diga que um colaborador pode assumir o atendimento pelo painel a qualquer instante.`;
 }
 
-async function callSingleWorker(worker, systemPrompt, messages, timeoutMs = 9000) {
+async function callSingleWorker(worker, systemPrompt, messages, timeoutMs = 20000) {
   const started = Date.now();
   const stat = getStat(worker.id);
 
@@ -273,7 +273,7 @@ async function callSingleWorker(worker, systemPrompt, messages, timeoutMs = 9000
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: systemPrompt }] },
         contents,
-        generationConfig: { temperature: 0.55, maxOutputTokens: 280 }
+        generationConfig: { temperature: 0.55, maxOutputTokens: 500 }
       }),
       signal: AbortSignal.timeout(timeoutMs)
     });
@@ -301,7 +301,7 @@ async function callSingleWorker(worker, systemPrompt, messages, timeoutMs = 9000
     body: JSON.stringify({
       model: worker.model,
       temperature: 0.55,
-      max_tokens: 280,
+      max_tokens: 600,
       messages: [
         { role: 'system', content: systemPrompt },
         ...messages.map((m) => ({ role: m.role, content: String(m.content || '').slice(0, 1200) }))
@@ -331,7 +331,7 @@ export async function generateWorkerAiReply(db, { contact, userText, history = [
   const systemPrompt = buildRestaurantSystemPrompt(db, contact, userText, settings);
   const chatHistory = history
     .filter((m) => m.direction === 'in' || m.direction === 'out')
-    .slice(-8)
+    .slice(-6)
     .map((m) => ({
       role: m.direction === 'in' ? 'user' : 'assistant',
       content: m.body
@@ -343,12 +343,12 @@ export async function generateWorkerAiReply(db, { contact, userText, history = [
 
   for (const worker of workers) {
     try {
-      return await callSingleWorker(worker, systemPrompt, chatHistory, 9000);
+      return await callSingleWorker(worker, systemPrompt, chatHistory, 20000);
     } catch (err) {
       const st = getStat(worker.id);
       st.errors += 1;
       st.lastError = String(err.message || 'Falha de conexão').slice(0, 140);
-      st.cooldownUntil = Date.now() + 60_000;
+      st.cooldownUntil = Date.now() + 30_000;
     }
   }
   return null;
