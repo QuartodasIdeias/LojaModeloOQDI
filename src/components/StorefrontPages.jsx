@@ -1,21 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
-  ArrowRight,
   Bike,
-  CheckCircle2,
-  ChevronRight,
   Clock,
-  Flame,
-  Heart,
-  Info,
   Minus,
   Percent,
   Plus,
-  Search,
-  Share2,
   ShoppingBag,
-  Sparkles,
   Star,
   Users,
   Utensils,
@@ -31,7 +22,6 @@ import {
 
 export function HomeAndCatalogPage({
   categories = [],
-  featuredProducts = [],
   products = [],
   banners = [],
   loading = false,
@@ -39,13 +29,9 @@ export function HomeAndCatalogPage({
   sort = 'featured',
   onSortChange,
   onNavigate,
-  onAddToCart,
-  searchQuery = '',
-  cartCount = 0,
-  cartTotalCents = 0,
-  onOpenCart
+  onAddToCart
 }) {
-  // Modal de item estilo iFood
+  // Modal de customização de prato (estilo iFood)
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [modalOptions, setModalOptions] = useState({});
   const [modalNotes, setModalNotes] = useState('');
@@ -54,10 +40,10 @@ export function HomeAndCatalogPage({
   // Banners dos 4 slots pré-determinados
   const heroBanner = banners.find((b) => b.slot === 'hero_top') || {
     title: 'Gastronomia Artesanal & Sabor Incomparável',
-    subtitle: 'Burgers na brasa, massas frescas e pizzas no forno a lenha feitas na hora.',
+    subtitle: 'Burgers na brasa, massas frescas e pizzas no forno a lenha feitas na hora com ingredientes selecionados.',
     media_type: 'image',
     media_url: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=1600&q=85',
-    button_text: 'Ver Cardápio Completo',
+    button_text: 'Voltar ao Cardápio',
     badge_text: 'Cozinha Aberta · Ingredientes Frescos'
   };
 
@@ -71,7 +57,6 @@ export function HomeAndCatalogPage({
   const videoBanner = banners.find((b) => b.slot === 'video_showcase');
   const footerBanner = banners.find((b) => b.slot === 'footer_callout');
 
-  // Abre o modal de customização do prato (estilo iFood)
   function handleOpenItemModal(p) {
     setSelectedProduct(p);
     setModalQty(1);
@@ -102,12 +87,12 @@ export function HomeAndCatalogPage({
         selectedOptions: formattedOpts
       },
       modalQty,
-      false // Não abre o drawer lateral imediatamente, mantendo a fluidez do iFood
+      false
     );
     setSelectedProduct(null);
   }
 
-  // Agrupamento dos pratos por categoria para layout estruturado estilo iFood
+  // Agrupamento dos pratos por categoria para exibição imediata
   const groupedProducts = categories.map((cat) => {
     const itemsInCat = products.filter((p) => p.category_slug === cat.slug);
     return {
@@ -117,93 +102,89 @@ export function HomeAndCatalogPage({
   }).filter((cat) => cat.items.length > 0);
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-4 space-y-6">
+    <div className="mx-auto max-w-7xl px-4 py-5 space-y-6">
       {/* ========================================================
-          1. HEADER DO RESTAURANTE ESTILO IFOOD
+          1. CABEÇALHO COMPACTO DO RESTAURANTE (AÇO ESCOVADO & MADEIRA)
           ======================================================== */}
-      <section className="relative overflow-hidden rounded-3xl border border-white/15 bg-zinc-900/80 shadow-2xl backdrop-blur-md">
-        {/* Banner de Fundo do Restaurante */}
-        <div className="relative h-44 sm:h-56 w-full overflow-hidden">
+      <section className="relative overflow-hidden rounded-3xl border border-[#CBC5BA] bg-[#FAF8F5] shadow-md">
+        <div className="relative h-28 sm:h-36 w-full overflow-hidden">
           <img
             src="https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=1600&q=80"
             alt="La Bella Tavola Gastronomia"
-            className="h-full w-full object-cover filter brightness-[0.7]"
+            className="h-full w-full object-cover"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/40 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#362417]/80 via-[#2D2E32]/25 to-transparent" />
         </div>
 
-        {/* Informações de Perfil do Restaurante */}
-        <div className="relative px-6 pb-6 pt-0 -mt-14 sm:-mt-16">
+        <div className="relative px-5 pb-5 pt-0 -mt-10 sm:-mt-12">
           <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
             <div className="flex items-end gap-4">
-              {/* Logo Redondo com Borda */}
-              <div className="relative flex h-20 w-20 sm:h-24 sm:w-24 shrink-0 items-center justify-center rounded-2xl sm:rounded-3xl border-4 border-zinc-950 bg-amber-400 text-zinc-950 font-black shadow-2xl text-2xl">
+              <div className="relative flex h-18 w-18 sm:h-20 sm:w-20 shrink-0 items-center justify-center rounded-2xl border-4 border-[#FAF8F5] bg-gradient-to-br from-[#5E3A22] to-[#3A2416] text-[#F5EDE2] font-black shadow-lg text-2xl">
                 🍽️
-                <span className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-zinc-950 font-black text-xs ring-2 ring-zinc-950" title="Verificado">
+                <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-white font-black text-[10px] ring-2 ring-[#FAF8F5]" title="Verificado">
                   ✓
                 </span>
               </div>
 
-              <div>
+              <div className="pt-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-white">
+                  <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#2A221B]">
                     La Bella Tavola
                   </h1>
-                  <span className="rounded-full bg-red-600/20 border border-red-500/40 px-2.5 py-0.5 text-[10px] font-black text-red-400 uppercase tracking-wider">
+                  <span className="rounded-full border border-[#B5895A]/45 bg-[#7A5130]/12 px-2.5 py-0.5 text-[10px] font-extrabold text-[#6E4427] uppercase tracking-wider">
                     Super Restaurante
                   </span>
                 </div>
-                <p className="text-xs text-zinc-300 mt-0.5">
+                <p className="text-xs text-[#5B5E65] mt-0.5">
                   Gastronomia Artesanal • Burgers • Pizzas Forno a Lenha • Massas Frescas
                 </p>
               </div>
             </div>
 
-            {/* Status e Avaliação */}
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-1 rounded-full bg-zinc-800/90 border border-white/10 px-3 py-1 text-xs font-bold text-amber-400">
-                <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex items-center gap-1 rounded-full border border-[#D4CEC3] bg-[#F1EEE8] px-3 py-1 text-xs font-bold text-[#6E4427]">
+                <Star className="h-3.5 w-3.5 fill-[#9E6B3B] text-[#9E6B3B]" />
                 <span>4.9</span>
-                <span className="text-zinc-400 font-normal">(500+ avaliações)</span>
+                <span className="text-[#6B6E75] font-normal">(500+ avaliações)</span>
               </div>
-              <div className="flex items-center gap-1.5 rounded-full bg-emerald-950/60 border border-emerald-500/30 px-3 py-1 text-xs font-bold text-emerald-300">
-                <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+              <div className="flex items-center gap-1.5 rounded-full border border-emerald-700/25 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">
+                <span className="h-2 w-2 rounded-full bg-emerald-600 animate-pulse" />
                 <span>Aberto agora até 23:30</span>
               </div>
             </div>
           </div>
 
-          {/* Barra de Métricas de Entrega (Igual iFood) */}
-          <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3 border-t border-white/10 pt-4 text-xs">
-            <div className="flex items-center gap-2 text-zinc-300">
-              <Bike className="h-4 w-4 text-amber-400 shrink-0" />
+          {/* Métricas de entrega em estilo metálico sutil */}
+          <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3 border-t border-[#E2DDD4] pt-3.5 text-xs">
+            <div className="flex items-center gap-2 text-[#4B4E54]">
+              <Bike className="h-4 w-4 text-[#7A5130] shrink-0" />
               <div>
-                <span className="text-[10px] uppercase text-zinc-500 block">Tempo de Entrega</span>
-                <strong className="text-white">25 - 35 min</strong>
+                <span className="text-[10px] uppercase text-[#767880] block">Tempo de Entrega</span>
+                <strong className="text-[#26272B]">25 - 35 min</strong>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 text-zinc-300">
-              <Percent className="h-4 w-4 text-emerald-400 shrink-0" />
+            <div className="flex items-center gap-2 text-[#4B4E54]">
+              <Percent className="h-4 w-4 text-emerald-700 shrink-0" />
               <div>
-                <span className="text-[10px] uppercase text-zinc-500 block">Taxa de Entrega</span>
-                <strong className="text-emerald-400">R$ 7,90 (Grátis &gt; R$ 80)</strong>
+                <span className="text-[10px] uppercase text-[#767880] block">Taxa de Entrega</span>
+                <strong className="text-emerald-800">R$ 7,90 (Grátis &gt; R$ 80)</strong>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 text-zinc-300">
-              <Clock className="h-4 w-4 text-amber-400 shrink-0" />
+            <div className="flex items-center gap-2 text-[#4B4E54]">
+              <Clock className="h-4 w-4 text-[#7A5130] shrink-0" />
               <div>
-                <span className="text-[10px] uppercase text-zinc-500 block">Preparo Médio</span>
-                <strong className="text-white">20 - 30 min</strong>
+                <span className="text-[10px] uppercase text-[#767880] block">Preparo Médio</span>
+                <strong className="text-[#26272B]">20 - 30 min</strong>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 text-zinc-300">
-              <Utensils className="h-4 w-4 text-amber-400 shrink-0" />
+            <div className="flex items-center gap-2 text-[#4B4E54]">
+              <Utensils className="h-4 w-4 text-[#7A5130] shrink-0" />
               <div>
-                <span className="text-[10px] uppercase text-zinc-500 block">Pedido Mínimo</span>
-                <strong className="text-white">R$ 20,00</strong>
+                <span className="text-[10px] uppercase text-[#767880] block">Pedido Mínimo</span>
+                <strong className="text-[#26272B]">R$ 20,00</strong>
               </div>
             </div>
           </div>
@@ -211,24 +192,26 @@ export function HomeAndCatalogPage({
       </section>
 
       {/* ========================================================
-          2. BANNERS PRÉ-DETERMINADOS (SLOT 1 E SLOT 2)
+          2. FAIXA PROMOCIONAL COMPACTA (SLOT 2)
           ======================================================== */}
-      <HeroTopBanner banner={heroBanner} onNavigate={onNavigate} />
       <PromoStripBanner banner={promoBanner} />
 
       {/* ========================================================
           3. BARRA FIXA DE CATEGORIAS ESTILO IFOOD (STICKY NAV)
           ======================================================== */}
-      <nav className="sticky top-16 z-30 -mx-4 px-4 py-3 bg-zinc-950/90 backdrop-blur-xl border-y border-white/10">
+      <nav
+        id="cardapio-itens"
+        className="sticky top-[88px] z-30 -mx-4 px-4 py-3 bg-[#EFECE6]/95 backdrop-blur-xl border-y border-[#CFCAC0] shadow-xs"
+      >
         <div className="mx-auto max-w-7xl flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
             <button
               type="button"
               onClick={() => onNavigate('/')}
               className={`rounded-full px-4 py-2 text-xs font-bold shrink-0 transition cursor-pointer ${
                 activeCategory === 'todos'
-                  ? 'bg-amber-400 text-zinc-950 shadow-md font-extrabold'
-                  : 'bg-zinc-900 border border-white/10 text-zinc-300 hover:bg-zinc-800'
+                  ? 'bg-gradient-to-r from-[#5E3A22] to-[#3F2616] text-[#FAF6F0] shadow-sm'
+                  : 'bg-[#FAF8F5] border border-[#CCC6BC] text-[#45484F] hover:border-[#8C6239] hover:text-[#2D2118]'
               }`}
             >
               Todos os Pratos
@@ -247,8 +230,8 @@ export function HomeAndCatalogPage({
                 }}
                 className={`rounded-full px-4 py-2 text-xs font-bold shrink-0 transition cursor-pointer ${
                   activeCategory === c.slug
-                    ? 'bg-amber-400 text-zinc-950 shadow-md font-extrabold'
-                    : 'bg-zinc-900 border border-white/10 text-zinc-300 hover:bg-zinc-800'
+                    ? 'bg-gradient-to-r from-[#5E3A22] to-[#3F2616] text-[#FAF6F0] shadow-sm'
+                    : 'bg-[#FAF8F5] border border-[#CCC6BC] text-[#45484F] hover:border-[#8C6239] hover:text-[#2D2118]'
                 }`}
               >
                 {c.name}
@@ -256,11 +239,10 @@ export function HomeAndCatalogPage({
             ))}
           </div>
 
-          {/* Ordenação compacta */}
           <select
             value={sort}
             onChange={(e) => onSortChange(e.target.value)}
-            className="hidden sm:block rounded-full border border-white/20 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 focus:outline-none"
+            className="hidden sm:block rounded-full border border-[#C6C0B5] bg-[#FAF8F5] px-3.5 py-1.5 text-xs font-semibold text-[#3C3E44] focus:border-[#7A5130] focus:outline-none"
           >
             <option value="featured">Destaques</option>
             <option value="price_asc">Menor Preço</option>
@@ -271,36 +253,36 @@ export function HomeAndCatalogPage({
       </nav>
 
       {/* ========================================================
-          4. SEÇÕES DO CARDÁPIO ESTILO IFOOD (CARDS HORIZONTAIS)
+          4. CARDÁPIO SEPARADO POR CATEGORIAS LOGO DE FRENTE!
           ======================================================== */}
       {loading ? (
-        <div className="py-20 text-center text-zinc-400">
-          <div className="inline-flex h-8 w-8 animate-spin rounded-full border-2 border-amber-400 border-t-transparent" />
-          <p className="mt-3 text-xs font-semibold">Carregando cardápio do restaurante...</p>
+        <div className="py-16 text-center text-[#5A5D64]">
+          <div className="inline-flex h-8 w-8 animate-spin rounded-full border-2 border-[#6E4427] border-t-transparent" />
+          <p className="mt-3 text-xs font-semibold">Carregando cardápio artesanal...</p>
         </div>
       ) : products.length === 0 ? (
-        <div className="rounded-3xl border border-white/10 bg-zinc-900/50 p-12 text-center text-zinc-400">
-          <p className="text-sm font-semibold">Nenhum prato encontrado para os termos da busca.</p>
+        <div className="rounded-3xl border border-[#CFCAC0] bg-[#FAF8F5] p-12 text-center text-[#5A5D64]">
+          <p className="text-sm font-semibold">Nenhum prato encontrado para os filtros aplicados.</p>
         </div>
       ) : (
-        <div className="space-y-10">
+        <div className="space-y-9">
           {groupedProducts.map((catGroup) => (
             <section key={catGroup.slug} id={`cat-${catGroup.slug}`} className="space-y-4">
-              <div className="border-b border-white/10 pb-2 flex items-baseline justify-between">
+              <div className="border-b border-[#CFCAC0] pb-2.5 flex items-baseline justify-between">
                 <div>
-                  <h2 className="font-display text-xl sm:text-2xl font-extrabold text-white">
+                  <h2 className="font-display text-xl sm:text-2xl font-bold text-[#2C2017]">
                     {catGroup.name}
                   </h2>
                   {catGroup.description && (
-                    <p className="text-xs text-zinc-400 mt-0.5">{catGroup.description}</p>
+                    <p className="text-xs text-[#5E6168] mt-0.5">{catGroup.description}</p>
                   )}
                 </div>
-                <span className="text-xs text-zinc-500 font-mono font-semibold">
+                <span className="rounded-full bg-[#E3DFD7] border border-[#CDC7BC] px-2.5 py-0.5 text-[11px] text-[#4E5158] font-mono font-semibold">
                   {catGroup.items.length} {catGroup.items.length === 1 ? 'item' : 'itens'}
                 </span>
               </div>
 
-              {/* Grid 2 colunas estilo iFood */}
+              {/* Cards Horizontais estilo iFood em porcelana quente + aço + madeira */}
               <div className="grid gap-4 md:grid-cols-2">
                 {catGroup.items.map((p) => {
                   const hasDiscount = p.original_price_cents > p.price_cents;
@@ -319,17 +301,15 @@ export function HomeAndCatalogPage({
                     <div
                       key={p.id}
                       onClick={() => handleOpenItemModal(p)}
-                      className="group relative flex items-center justify-between gap-4 rounded-2xl sm:rounded-3xl border border-white/10 bg-zinc-900/80 p-4 transition-all duration-300 hover:border-amber-400/40 hover:bg-zinc-900 hover:shadow-xl cursor-pointer"
+                      className="group relative flex items-center justify-between gap-4 rounded-2xl sm:rounded-3xl border border-[#D2CCC1] bg-[#FAF8F5] p-4 shadow-[0_6px_20px_-10px_rgba(48,33,21,0.12)] transition-all duration-300 hover:-translate-y-0.5 hover:border-[#8B5A2B] hover:bg-white hover:shadow-[0_14px_30px_-12px_rgba(58,36,22,0.18)] cursor-pointer"
                     >
-                      {/* Lado Esquerdo: Textos, Badges e Preço */}
                       <div className="flex-1 min-w-0 space-y-2">
-                        {/* Tags Dietéticas */}
                         {tags.length > 0 && (
                           <div className="flex flex-wrap gap-1">
                             {tags.slice(0, 2).map((tag, idx) => (
                               <span
                                 key={idx}
-                                className="rounded-full bg-amber-400/15 px-2 py-0.5 text-[9px] font-black text-amber-300 uppercase"
+                                className="rounded-full bg-[#EFE7DC] border border-[#D7C3AA] px-2 py-0.5 text-[9px] font-extrabold text-[#6E4427] uppercase tracking-wide"
                               >
                                 {tag}
                               </span>
@@ -337,19 +317,18 @@ export function HomeAndCatalogPage({
                           </div>
                         )}
 
-                        <h3 className="font-display text-base font-bold text-white group-hover:text-amber-400 transition truncate">
+                        <h3 className="font-display text-base sm:text-[17px] font-bold text-[#251E19] group-hover:text-[#6E4427] transition truncate">
                           {p.name}
                         </h3>
 
                         {p.short_description && (
-                          <p className="text-xs text-zinc-400 line-clamp-2 leading-relaxed">
+                          <p className="text-xs text-[#595C63] line-clamp-2 leading-relaxed">
                             {p.short_description}
                           </p>
                         )}
 
-                        {/* Metadados Gastronômicos (Tempo & Rendimento) */}
-                        <div className="flex items-center gap-2 text-[11px] text-zinc-400 font-medium">
-                          <span className="inline-flex items-center gap-1 text-amber-300">
+                        <div className="flex items-center gap-2 text-[11px] text-[#666970] font-medium">
+                          <span className="inline-flex items-center gap-1 text-[#7A5130] font-semibold">
                             <Clock className="h-3 w-3" />
                             {p.prep_time_minutes || 20} min
                           </span>
@@ -357,17 +336,16 @@ export function HomeAndCatalogPage({
                           <span>{p.portion_size || 'Individual'}</span>
                         </div>
 
-                        {/* Preço e Promoção */}
                         <div className="flex items-baseline gap-2 pt-1">
-                          <span className="font-mono text-base font-extrabold text-emerald-400">
+                          <span className="font-mono text-base font-extrabold text-[#2B593F]">
                             {formatCurrency(p.price_cents)}
                           </span>
                           {hasDiscount && (
                             <>
-                              <span className="text-xs text-zinc-500 line-through">
+                              <span className="text-xs text-[#8D9096] line-through">
                                 {formatCurrency(p.original_price_cents)}
                               </span>
-                              <span className="rounded bg-emerald-500/20 px-1.5 py-0.2 text-[10px] font-bold text-emerald-300">
+                              <span className="rounded bg-emerald-100 border border-emerald-700/20 px-1.5 py-0.2 text-[10px] font-bold text-emerald-800">
                                 -{discountPct}%
                               </span>
                             </>
@@ -375,8 +353,8 @@ export function HomeAndCatalogPage({
                         </div>
                       </div>
 
-                      {/* Lado Direito: Imagem Quadrada com Botão '+' estilo iFood */}
-                      <div className="relative h-28 w-28 sm:h-32 sm:w-32 shrink-0 overflow-hidden rounded-2xl bg-zinc-950">
+                      {/* Foto com alto destaque em moldura clara */}
+                      <div className="relative h-28 w-28 sm:h-32 sm:w-32 shrink-0 overflow-hidden rounded-2xl border border-[#DFD9CE] bg-[#EFECE6] shadow-sm">
                         <img
                           src={p.image_url || 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=400&q=80'}
                           alt={p.name}
@@ -388,10 +366,10 @@ export function HomeAndCatalogPage({
                             e.stopPropagation();
                             handleOpenItemModal(p);
                           }}
-                          className="absolute bottom-2 right-2 flex h-8 w-8 items-center justify-center rounded-full bg-amber-400 text-zinc-950 font-black shadow-lg hover:bg-amber-300 transition"
+                          className="absolute bottom-2 right-2 flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-[#6E4427] to-[#442917] text-[#FAF6F0] font-black shadow-lg hover:scale-110 transition ring-2 ring-white/80"
                           title="Adicionar à Sacola"
                         >
-                          <Plus className="h-5 w-5" />
+                          <Plus className="h-4 w-4" />
                         </button>
                       </div>
                     </div>
@@ -403,29 +381,30 @@ export function HomeAndCatalogPage({
         </div>
       )}
 
-      {/* SLOT 3: VIDEO SHOWCASE BANNER */}
-      {videoBanner && <VideoShowcaseBanner banner={videoBanner} />}
-
-      {/* SLOT 4: FOOTER CALLOUT BANNER */}
-      {footerBanner && <FooterCalloutBanner banner={footerBanner} onNavigate={onNavigate} />}
+      {/* ========================================================
+          5. BLOCO INSTITUCIONAL / VER CARDÁPIO, VÍDEO & CHAMADA NO FINAL DA PÁGINA
+          ======================================================== */}
+      <div className="space-y-8 pt-6 border-t border-[#CFCAC0]">
+        <HeroTopBanner banner={heroBanner} onNavigate={onNavigate} />
+        {videoBanner && <VideoShowcaseBanner banner={videoBanner} />}
+        {footerBanner && <FooterCalloutBanner banner={footerBanner} onNavigate={onNavigate} />}
+      </div>
 
       {/* ========================================================
-          5. MODAL DE CUSTOMIZAÇÃO DO PRATO (ESTILO IFOOD)
+          6. MODAL DE CUSTOMIZAÇÃO DO PRATO (ESTILO IFOOD)
           ======================================================== */}
       {selectedProduct && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm overflow-y-auto">
-          <div className="relative w-full max-w-xl rounded-3xl border border-white/20 bg-zinc-950 text-zinc-100 shadow-2xl overflow-hidden my-6">
-            {/* Botão Fechar */}
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1B18]/70 p-4 backdrop-blur-sm overflow-y-auto">
+          <div className="relative w-full max-w-xl rounded-3xl border border-[#CFCAC0] bg-[#FAF8F5] text-[#26272B] shadow-2xl overflow-hidden my-6">
             <button
               type="button"
               onClick={() => setSelectedProduct(null)}
-              className="absolute top-4 right-4 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80 backdrop-blur transition cursor-pointer"
+              className="absolute top-4 right-4 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-[#2D221A] hover:bg-white shadow-md transition cursor-pointer"
             >
               <X className="h-5 w-5" />
             </button>
 
-            {/* Imagem de Capa */}
-            <div className="aspect-16/9 w-full overflow-hidden bg-zinc-900">
+            <div className="aspect-16/9 w-full overflow-hidden bg-[#E5E1D8]">
               <img
                 src={selectedProduct.image_url || 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=800&q=80'}
                 alt={selectedProduct.name}
@@ -433,36 +412,34 @@ export function HomeAndCatalogPage({
               />
             </div>
 
-            {/* Detalhes do Prato */}
-            <div className="p-6 space-y-5 max-h-[60vh] overflow-y-auto">
+            <div className="p-6 space-y-5 max-h-[58vh] overflow-y-auto">
               <div>
-                <h3 className="font-display text-2xl font-extrabold text-white">
+                <h3 className="font-display text-2xl font-bold text-[#2A2018]">
                   {selectedProduct.name}
                 </h3>
-                <p className="mt-1 text-xs text-zinc-300 leading-relaxed">
+                <p className="mt-1 text-xs text-[#555860] leading-relaxed">
                   {selectedProduct.short_description}
                 </p>
 
-                <div className="mt-3 flex items-center gap-3 text-xs">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-zinc-800 px-3 py-1 font-bold text-amber-300 border border-white/10">
+                <div className="mt-3 flex items-center gap-2.5 text-xs">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#EFE7DC] border border-[#D7C3AA] px-3 py-1 font-bold text-[#6E4427]">
                     <Clock className="h-3.5 w-3.5" />
                     Preparo: {selectedProduct.prep_time_minutes || 20} min
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-zinc-800 px-3 py-1 font-semibold text-zinc-300 border border-white/10">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#EAE7E0] border border-[#CFCAC0] px-3 py-1 font-semibold text-[#474A51]">
                     <Users className="h-3.5 w-3.5" />
                     {selectedProduct.portion_size || 'Individual'}
                   </span>
                 </div>
 
                 {selectedProduct.ingredients && (
-                  <div className="mt-3 rounded-2xl bg-zinc-900 p-3 text-xs text-zinc-400 border border-white/5">
-                    <strong className="text-zinc-200">Ingredientes: </strong>
+                  <div className="mt-3 rounded-2xl bg-[#F2EFE9] p-3 text-xs text-[#4D5057] border border-[#DCD7CD]">
+                    <strong className="text-[#2D221A]">Ingredientes: </strong>
                     {selectedProduct.ingredients}
                   </div>
                 )}
               </div>
 
-              {/* Opções de Customização (iFood groups) */}
               {(() => {
                 let opts = [];
                 try {
@@ -476,11 +453,11 @@ export function HomeAndCatalogPage({
                 return (
                   <div className="space-y-4">
                     {opts.map((grp, gIdx) => (
-                      <div key={gIdx} className="rounded-2xl border border-white/10 bg-zinc-900/60 p-4 space-y-2">
-                        <div className="flex items-center justify-between text-xs font-bold text-white">
+                      <div key={gIdx} className="rounded-2xl border border-[#D5CFC4] bg-[#F3F0EA] p-4 space-y-2">
+                        <div className="flex items-center justify-between text-xs font-bold text-[#2D221A]">
                           <span>{grp.title}</span>
                           {grp.required && (
-                            <span className="rounded bg-amber-400/20 px-2 py-0.5 text-[9px] font-black uppercase text-amber-300">
+                            <span className="rounded bg-[#6E4427]/15 px-2 py-0.5 text-[9px] font-black uppercase text-[#6E4427]">
                               Obrigatório
                             </span>
                           )}
@@ -492,8 +469,8 @@ export function HomeAndCatalogPage({
                               key={oIdx}
                               className={`flex items-center justify-between rounded-xl border p-2.5 text-xs font-semibold cursor-pointer transition ${
                                 modalOptions[grp.title] === op
-                                  ? 'border-amber-400 bg-amber-400/15 text-white'
-                                  : 'border-white/10 bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
+                                  ? 'border-[#6E4427] bg-white text-[#2A2018] shadow-xs'
+                                  : 'border-[#D8D3C9] bg-[#FAF8F5] text-[#52555C] hover:bg-white'
                               }`}
                             >
                               <div className="flex items-center gap-2">
@@ -502,7 +479,7 @@ export function HomeAndCatalogPage({
                                   name={`modal_opt_${gIdx}`}
                                   checked={modalOptions[grp.title] === op}
                                   onChange={() => setModalOptions((prev) => ({ ...prev, [grp.title]: op }))}
-                                  className="text-amber-400 focus:ring-0"
+                                  className="accent-[#6E4427]"
                                 />
                                 <span>{op}</span>
                               </div>
@@ -515,52 +492,48 @@ export function HomeAndCatalogPage({
                 );
               })()}
 
-              {/* Observação para a Cozinha */}
               <div>
-                <label className="text-xs font-bold uppercase text-zinc-400">
-                  Alguma observação para o restaurante?
+                <label className="text-xs font-bold uppercase text-[#5E6168]">
+                  Alguma observação para a cozinha?
                 </label>
                 <textarea
                   rows={2}
                   value={modalNotes}
                   onChange={(e) => setModalNotes(e.target.value)}
                   placeholder="Ex: sem cebola, ponto menos, talheres descartáveis..."
-                  className="mt-1 w-full rounded-2xl border border-white/15 bg-zinc-900 p-3 text-xs text-white placeholder:text-zinc-500 focus:border-amber-400 focus:outline-none"
+                  className="mt-1 w-full rounded-2xl border border-[#CBC5BA] bg-white p-3 text-xs text-[#26272B] placeholder:text-[#8E9096] focus:border-[#7A5130] focus:outline-none"
                 />
               </div>
             </div>
 
-            {/* Barra Inferior Fixa de Ação (Adicionar • R$) */}
-            <div className="border-t border-white/10 bg-zinc-950 p-4 flex items-center gap-4">
-              {/* Contador de Quantidade */}
-              <div className="flex items-center rounded-full border border-white/20 bg-zinc-900 px-3 py-2">
+            <div className="border-t border-[#DCD7CD] bg-[#F3F0EA] p-4 flex items-center gap-4">
+              <div className="flex items-center rounded-full border border-[#C6C0B5] bg-white px-3 py-2">
                 <button
                   type="button"
                   onClick={() => setModalQty((q) => Math.max(1, q - 1))}
-                  className="p-1 text-zinc-400 hover:text-white"
+                  className="p-1 text-[#5A5D64] hover:text-[#2A2018]"
                 >
                   <Minus className="h-4 w-4" />
                 </button>
-                <span className="w-8 text-center font-mono font-bold text-white text-sm">
+                <span className="w-8 text-center font-mono font-bold text-[#26272B] text-sm">
                   {modalQty}
                 </span>
                 <button
                   type="button"
                   onClick={() => setModalQty((q) => q + 1)}
-                  className="p-1 text-zinc-400 hover:text-white"
+                  className="p-1 text-[#5A5D64] hover:text-[#2A2018]"
                 >
                   <Plus className="h-4 w-4" />
                 </button>
               </div>
 
-              {/* Botão Adicionar */}
               <button
                 type="button"
                 onClick={handleConfirmAddFromModal}
-                className="flex-1 inline-flex items-center justify-between rounded-full bg-amber-400 px-6 py-3.5 text-xs sm:text-sm font-black text-zinc-950 hover:bg-amber-300 transition shadow-xl cursor-pointer"
+                className="flex-1 inline-flex items-center justify-between rounded-full bg-gradient-to-r from-[#5E3A22] to-[#3F2616] px-6 py-3.5 text-xs sm:text-sm font-extrabold text-[#FAF6F0] hover:from-[#6F4529] hover:to-[#4B2E1B] transition shadow-lg cursor-pointer"
               >
                 <span>Adicionar à Sacola</span>
-                <span className="font-mono">
+                <span className="font-mono text-[#EBD2B0]">
                   {formatCurrency(selectedProduct.price_cents * modalQty)}
                 </span>
               </button>
@@ -603,8 +576,8 @@ export function ProductDetailPage({ slug, onNavigate, onAddToCart }) {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-4xl px-4 py-20 text-center text-zinc-300">
-        <div className="inline-flex h-8 w-8 animate-spin rounded-full border-2 border-amber-400 border-t-transparent" />
+      <div className="mx-auto max-w-4xl px-4 py-20 text-center text-[#5A5D64]">
+        <div className="inline-flex h-8 w-8 animate-spin rounded-full border-2 border-[#6E4427] border-t-transparent" />
         <p className="mt-3 text-xs font-semibold">Carregando detalhes do prato...</p>
       </div>
     );
@@ -612,12 +585,12 @@ export function ProductDetailPage({ slug, onNavigate, onAddToCart }) {
 
   if (!data?.product) {
     return (
-      <div className="mx-auto max-w-lg px-4 py-16 text-center text-zinc-100">
+      <div className="mx-auto max-w-lg px-4 py-16 text-center text-[#26272B]">
         <h2 className="text-lg font-bold">Prato não encontrado</h2>
         <button
           type="button"
           onClick={() => onNavigate('/')}
-          className="mt-4 rounded-full bg-amber-400 px-5 py-2 text-xs font-bold text-zinc-950"
+          className="mt-4 rounded-full bg-[#5E3A22] px-5 py-2 text-xs font-bold text-white"
         >
           Voltar ao Cardápio
         </button>
@@ -658,20 +631,19 @@ export function ProductDetailPage({ slug, onNavigate, onAddToCart }) {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 text-zinc-100 space-y-10">
+    <div className="mx-auto max-w-6xl px-4 py-8 text-[#26272B] space-y-8">
       <button
         type="button"
         onClick={() => onNavigate('/')}
-        className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-zinc-900/60 px-4 py-1.5 text-xs font-semibold text-zinc-200 hover:bg-zinc-800 transition backdrop-blur-md cursor-pointer"
+        className="inline-flex items-center gap-2 rounded-full border border-[#C6C0B5] bg-[#FAF8F5] px-4 py-1.5 text-xs font-semibold text-[#3C3E44] hover:border-[#7A5130] transition cursor-pointer"
       >
         <ArrowLeft className="h-3.5 w-3.5" />
         Voltar ao Cardápio
       </button>
 
-      <div className="grid gap-10 lg:grid-cols-12">
-        {/* Galeria de Fotos */}
+      <div className="grid gap-10 lg:grid-cols-12 rounded-3xl border border-[#CFCAC0] bg-[#FAF8F5] p-6 sm:p-8 shadow-lg">
         <div className="space-y-4 lg:col-span-6">
-          <div className="aspect-4/3 overflow-hidden rounded-3xl border border-white/20 bg-zinc-950 shadow-2xl">
+          <div className="aspect-4/3 overflow-hidden rounded-3xl border border-[#DDD7CC] bg-[#EFECE6] shadow-md">
             <img
               src={currentImages[selectedImg]?.url}
               alt={product.name}
@@ -687,7 +659,7 @@ export function ProductDetailPage({ slug, onNavigate, onAddToCart }) {
                   type="button"
                   onClick={() => setSelectedImg(idx)}
                   className={`h-20 w-20 shrink-0 overflow-hidden rounded-2xl border-2 transition ${
-                    selectedImg === idx ? 'border-amber-400 scale-105' : 'border-white/10 opacity-70'
+                    selectedImg === idx ? 'border-[#6E4427] scale-105' : 'border-[#D5CFC4] opacity-75'
                   }`}
                 >
                   <img src={img.url} alt="" className="h-full w-full object-cover" />
@@ -697,7 +669,6 @@ export function ProductDetailPage({ slug, onNavigate, onAddToCart }) {
           )}
         </div>
 
-        {/* Detalhes e Personalização do Prato */}
         <div className="space-y-6 lg:col-span-6">
           <div>
             {dietaryTags.length > 0 && (
@@ -705,7 +676,7 @@ export function ProductDetailPage({ slug, onNavigate, onAddToCart }) {
                 {dietaryTags.map((tag, idx) => (
                   <span
                     key={idx}
-                    className="rounded-full bg-amber-400/15 border border-amber-400/30 px-2.5 py-0.5 text-xs font-bold text-amber-300"
+                    className="rounded-full bg-[#EFE7DC] border border-[#D7C3AA] px-2.5 py-0.5 text-xs font-bold text-[#6E4427]"
                   >
                     {tag}
                   </span>
@@ -713,44 +684,44 @@ export function ProductDetailPage({ slug, onNavigate, onAddToCart }) {
               </div>
             )}
 
-            <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-white">
+            <h1 className="font-display text-3xl sm:text-4xl font-bold text-[#2A2018]">
               {product.name}
             </h1>
 
             <div className="flex flex-wrap items-center gap-3 mt-3">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-zinc-800 px-3 py-1 text-xs font-bold text-amber-300 border border-white/10">
-                <Clock className="h-3.5 w-3.5 text-amber-400" />
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EFE7DC] px-3 py-1 text-xs font-bold text-[#6E4427] border border-[#D7C3AA]">
+                <Clock className="h-3.5 w-3.5" />
                 Preparo: {product.prep_time_minutes || 20} minutos
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-zinc-800 px-3 py-1 text-xs font-semibold text-zinc-300 border border-white/10">
-                <Users className="h-3.5 w-3.5 text-zinc-400" />
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EAE7E0] px-3 py-1 text-xs font-semibold text-[#474A51] border border-[#CFCAC0]">
+                <Users className="h-3.5 w-3.5" />
                 {product.portion_size || 'Individual'}
               </span>
             </div>
 
             <div className="mt-4 flex items-baseline gap-3">
-              <span className="font-mono text-3xl font-extrabold text-emerald-400">
+              <span className="font-mono text-3xl font-extrabold text-[#2B593F]">
                 {formatCurrency(product.price_cents)}
               </span>
               {product.original_price_cents > product.price_cents && (
-                <span className="text-sm text-zinc-500 line-through">
+                <span className="text-sm text-[#8B8E95] line-through">
                   {formatCurrency(product.original_price_cents)}
                 </span>
               )}
             </div>
           </div>
 
-          <div className="space-y-3 rounded-2xl border border-white/10 bg-zinc-900/60 p-5 backdrop-blur-md">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400">
+          <div className="space-y-3 rounded-2xl border border-[#DDD7CC] bg-[#F3F0EA] p-5">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#6E4427]">
               Descrição do Chef
             </h3>
-            <p className="text-sm text-zinc-300 leading-relaxed">
+            <p className="text-sm text-[#43464D] leading-relaxed">
               {product.short_description}
             </p>
 
             {product.ingredients && (
-              <div className="pt-2 border-t border-white/10 text-xs text-zinc-300">
-                <span className="font-bold text-white">Ingredientes & Composição: </span>
+              <div className="pt-2 border-t border-[#DCD6CB] text-xs text-[#4D5057]">
+                <span className="font-bold text-[#2A2018]">Ingredientes & Composição: </span>
                 {product.ingredients}
               </div>
             )}
@@ -758,15 +729,15 @@ export function ProductDetailPage({ slug, onNavigate, onAddToCart }) {
 
           {parsedOptions.length > 0 && (
             <div className="space-y-4">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[#6E4427]">
                 Personalize seu Pedido
               </h3>
               {parsedOptions.map((optGroup, idx) => (
-                <div key={idx} className="rounded-2xl border border-white/10 bg-zinc-900/40 p-4 space-y-2">
-                  <div className="text-xs font-bold text-white flex items-center justify-between">
+                <div key={idx} className="rounded-2xl border border-[#DDD7CC] bg-[#F3F0EA] p-4 space-y-2">
+                  <div className="text-xs font-bold text-[#2A2018] flex items-center justify-between">
                     <span>{optGroup.title}</span>
                     {optGroup.required && (
-                      <span className="text-[10px] text-amber-400 font-normal">Obrigatório</span>
+                      <span className="text-[10px] text-[#7A5130] font-semibold">Obrigatório</span>
                     )}
                   </div>
                   <div className="grid gap-2 sm:grid-cols-2">
@@ -775,8 +746,8 @@ export function ProductDetailPage({ slug, onNavigate, onAddToCart }) {
                         key={oIdx}
                         className={`flex items-center gap-2 rounded-xl border p-2.5 text-xs font-semibold cursor-pointer transition ${
                           selectedOptions[optGroup.title] === opt
-                            ? 'border-amber-400 bg-amber-400/15 text-white'
-                            : 'border-white/10 bg-zinc-800/40 text-zinc-300 hover:bg-zinc-800'
+                            ? 'border-[#6E4427] bg-white text-[#2A2018]'
+                            : 'border-[#D8D3C9] bg-[#FAF8F5] text-[#52555C] hover:bg-white'
                         }`}
                       >
                         <input
@@ -784,7 +755,7 @@ export function ProductDetailPage({ slug, onNavigate, onAddToCart }) {
                           name={`opt_${idx}`}
                           checked={selectedOptions[optGroup.title] === opt}
                           onChange={() => setSelectedOptions((prev) => ({ ...prev, [optGroup.title]: opt }))}
-                          className="text-amber-400 focus:ring-0"
+                          className="accent-[#6E4427]"
                         />
                         <span>{opt}</span>
                       </label>
@@ -796,7 +767,7 @@ export function ProductDetailPage({ slug, onNavigate, onAddToCart }) {
           )}
 
           <div>
-            <label className="text-xs font-bold uppercase tracking-wider text-zinc-400">
+            <label className="text-xs font-bold uppercase tracking-wider text-[#5A5D64]">
               Alguma observação para a cozinha?
             </label>
             <textarea
@@ -804,24 +775,24 @@ export function ProductDetailPage({ slug, onNavigate, onAddToCart }) {
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Ex: Ponto menos, sem cebola, talheres descartáveis, etc."
-              className="mt-1 w-full rounded-2xl border border-white/15 bg-zinc-900/80 p-3 text-xs text-white placeholder:text-zinc-500 focus:border-amber-400 focus:outline-none"
+              className="mt-1 w-full rounded-2xl border border-[#CBC5BA] bg-white p-3 text-xs text-[#26272B] placeholder:text-[#8E9096] focus:border-[#7A5130] focus:outline-none"
             />
           </div>
 
           <div className="flex items-center gap-4 pt-2">
-            <div className="flex items-center rounded-full border border-white/20 bg-zinc-900 px-3 py-2">
+            <div className="flex items-center rounded-full border border-[#C6C0B5] bg-white px-3 py-2">
               <button
                 type="button"
                 onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                className="px-2 text-sm font-bold text-zinc-300 hover:text-white cursor-pointer"
+                className="px-2 text-sm font-bold text-[#4D5057] hover:text-[#2A2018] cursor-pointer"
               >
                 -
               </button>
-              <span className="w-8 text-center font-mono font-bold text-white">{quantity}</span>
+              <span className="w-8 text-center font-mono font-bold text-[#26272B]">{quantity}</span>
               <button
                 type="button"
                 onClick={() => setQuantity((q) => q + 1)}
-                className="px-2 text-sm font-bold text-zinc-300 hover:text-white cursor-pointer"
+                className="px-2 text-sm font-bold text-[#4D5057] hover:text-[#2A2018] cursor-pointer"
               >
                 +
               </button>
@@ -830,9 +801,9 @@ export function ProductDetailPage({ slug, onNavigate, onAddToCart }) {
             <button
               type="button"
               onClick={handleAdd}
-              className="flex-1 inline-flex items-center justify-center gap-2 rounded-full bg-amber-400 py-3.5 text-sm font-black text-zinc-950 shadow-xl hover:bg-amber-300 transition cursor-pointer"
+              className="flex-1 inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#5E3A22] to-[#3F2616] py-3.5 text-sm font-extrabold text-[#FAF6F0] shadow-xl hover:from-[#6F4529] hover:to-[#4B2E1B] transition cursor-pointer"
             >
-              <ShoppingBag className="h-4 w-4" />
+              <ShoppingBag className="h-4 w-4 text-[#DFB98B]" />
               Adicionar à Sacola • {formatCurrency(product.price_cents * quantity)}
             </button>
           </div>
@@ -844,22 +815,22 @@ export function ProductDetailPage({ slug, onNavigate, onAddToCart }) {
 
 export function DemoPaymentNoticePage({ orderCode, onNavigate }) {
   return (
-    <div className="mx-auto max-w-lg px-4 py-16 text-center text-zinc-100">
-      <div className="rounded-3xl border border-amber-500/30 bg-zinc-900/90 p-8 shadow-2xl backdrop-blur-xl space-y-5">
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-amber-400/20 text-amber-400">
+    <div className="mx-auto max-w-lg px-4 py-16 text-center text-[#26272B]">
+      <div className="rounded-3xl border border-[#CFCAC0] bg-[#FAF8F5] p-8 shadow-xl space-y-5">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#EFE7DC] text-[#6E4427]">
           <Utensils className="h-7 w-7" />
         </div>
-        <h2 className="font-display text-2xl font-extrabold text-white">
+        <h2 className="font-display text-2xl font-bold text-[#2A2018]">
           Aviso de Loja Modelo
         </h2>
-        <p className="text-xs text-zinc-300 leading-relaxed">
+        <p className="text-xs text-[#555860] leading-relaxed">
           Este é um ambiente demonstrativo da <strong>La Bella Tavola</strong>, desenvolvido por <strong>O Quarto das Ideias</strong>. Nenhuma transação financeira real foi efetuada e nenhum valor será cobrado.
         </p>
 
         {orderCode && (
-          <div className="rounded-2xl border border-white/10 bg-zinc-800/50 p-4">
-            <div className="text-[11px] font-bold text-zinc-400">Código do Pedido</div>
-            <div className="font-mono text-lg font-extrabold text-amber-400">{orderCode}</div>
+          <div className="rounded-2xl border border-[#D8D2C7] bg-[#F2EFE9] p-4">
+            <div className="text-[11px] font-bold text-[#6B6E75]">Código do Pedido</div>
+            <div className="font-mono text-lg font-extrabold text-[#6E4427]">{orderCode}</div>
           </div>
         )}
 
@@ -868,7 +839,7 @@ export function DemoPaymentNoticePage({ orderCode, onNavigate }) {
             <button
               type="button"
               onClick={() => onNavigate(`/rastreio/${orderCode}`)}
-              className="w-full rounded-full bg-amber-400 py-3 text-xs font-black text-zinc-950 hover:bg-amber-300 transition shadow cursor-pointer"
+              className="w-full rounded-full bg-[#5E3A22] py-3 text-xs font-extrabold text-white hover:bg-[#6F4529] transition shadow cursor-pointer"
             >
               Acompanhar Preparo ao Vivo
             </button>
@@ -877,7 +848,7 @@ export function DemoPaymentNoticePage({ orderCode, onNavigate }) {
           <button
             type="button"
             onClick={() => onNavigate('/')}
-            className="w-full rounded-full border border-white/20 bg-zinc-800 py-3 text-xs font-bold text-zinc-200 hover:bg-zinc-700 transition cursor-pointer"
+            className="w-full rounded-full border border-[#C6C0B5] bg-white py-3 text-xs font-bold text-[#3C3E44] hover:bg-[#EFECE6] transition cursor-pointer"
           >
             Voltar ao Cardápio
           </button>

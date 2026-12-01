@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronRight, ShoppingBag } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { InteractiveMotionBackground } from './components/InteractiveMotionBackground.jsx';
 import { DemoBannerAndNav } from './components/DemoBannerAndNav.jsx';
 import {
@@ -147,7 +147,7 @@ export function App() {
   }
 
   return (
-    <div className="relative min-h-screen flex flex-col bg-zinc-950 text-zinc-100 selection:bg-amber-400 selection:text-zinc-950">
+    <div className="relative min-h-screen flex flex-col text-[#26272B]">
       <InteractiveMotionBackground />
 
       <DemoBannerAndNav
@@ -162,24 +162,22 @@ export function App() {
 
       <main className="flex-1">{content}</main>
 
-      {/* ========================================================
-          BARRA FLUTUANTE DE SACOLA ESTILO IFOOD (MOBILE & DESKTOP)
-          ======================================================== */}
+      {/* BARRA FLUTUANTE DE SACOLA ESTILO IFOOD EM MADEIRA & AÇO */}
       {cartCount > 0 && !cartOpen && route !== '/admin' && (
-        <div className="fixed bottom-4 left-4 right-4 z-40 sm:left-auto sm:right-6 sm:bottom-6 max-w-md ml-auto">
+        <div className="fixed bottom-4 left-4 right-4 z-40 sm:left-auto sm:right-6 sm:bottom-20 max-w-md ml-auto">
           <button
             type="button"
             onClick={() => setCartOpen(true)}
-            className="flex items-center justify-between gap-4 w-full rounded-2xl bg-gradient-to-r from-red-600 to-amber-500 hover:from-red-500 hover:to-amber-400 text-zinc-950 font-black px-5 py-3.5 shadow-2xl transition hover:scale-105 active:scale-95 cursor-pointer ring-4 ring-amber-400/30"
+            className="flex items-center justify-between gap-4 w-full rounded-2xl bg-gradient-to-r from-[#5E3A22] via-[#4A2E1B] to-[#34363B] hover:from-[#6F4529] hover:to-[#3E4046] text-white font-bold px-5 py-3.5 shadow-2xl transition hover:scale-[1.02] active:scale-[0.98] cursor-pointer ring-2 ring-[#DFB98B]/50"
           >
             <div className="flex items-center gap-3">
-              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-zinc-950 text-white font-mono text-xs">
+              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#DFB98B] text-[#2A1A10] font-mono text-xs font-black">
                 {cartCount}
               </div>
               <span className="text-sm font-extrabold text-white">Ver Sacola</span>
             </div>
 
-            <div className="flex items-center gap-2 text-white font-mono text-sm font-extrabold">
+            <div className="flex items-center gap-2 text-[#F3DEC2] font-mono text-sm font-extrabold">
               <span>{formatCurrency(cartTotalCents)}</span>
               <ChevronRight className="h-4 w-4" />
             </div>
@@ -187,30 +185,31 @@ export function App() {
         </div>
       )}
 
-      <footer className="mt-16 border-t border-white/10 bg-zinc-950/95 backdrop-blur-md text-zinc-400 py-10 px-4">
+      {/* Rodapé Sofisticado em Aço Escovado & Madeira Nobre */}
+      <footer className="mt-16 border-t border-[#C4BEB3] surface-wood-steel brushed-sheen text-[#D8D1C7] py-10 px-4">
         <div className="mx-auto max-w-7xl space-y-6">
-          <div className="rounded-2xl border border-amber-500/20 bg-amber-500/5 p-4 text-xs text-zinc-200 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="rounded-2xl border border-[#D5AF82]/25 bg-white/8 p-4 text-xs text-[#EFE9E1] flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between backdrop-blur-sm">
             <div>
-              <span className="font-mono font-bold text-amber-400 uppercase tracking-wider">Aviso de Cardápio Modelo: </span>
-              Este ambiente é um modelo gastronômico inspirado na usabilidade do iFood, desenvolvido por <strong>O Quarto das Ideias</strong>. Nenhuma cobrança real é realizada.
+              <span className="font-mono font-bold text-[#DFB98B] uppercase tracking-wider">Aviso de Cardápio Modelo: </span>
+              Este ambiente é um portal gastronômico desenvolvido por <strong>O Quarto das Ideias</strong>. Nenhuma cobrança real é realizada.
             </div>
             <a
               href={whatsappDemoUrl()}
               target="_blank"
               rel="noreferrer"
-              className="shrink-0 rounded-full bg-amber-400 px-4 py-1.5 text-center font-bold text-zinc-950 hover:bg-amber-300 transition"
+              className="shrink-0 rounded-full bg-[#DFB98B] px-4 py-1.5 text-center font-extrabold text-[#2A1A10] hover:bg-[#ECCBA2] transition"
             >
               Quero um site gastronômico assim
             </a>
           </div>
 
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between text-xs text-zinc-400">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between text-xs text-[#CFC7BC]">
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-400 text-zinc-950 font-black">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#DFB98B] text-[#2A1A10] font-black shadow">
                 🍽️
               </div>
               <div>
-                <div className="font-display font-extrabold text-zinc-100 text-sm">
+                <div className="font-display font-bold text-white text-sm">
                   {settings.store_name || 'LA BELLA TAVOLA · Gastronomia & Delivery'}
                 </div>
                 <div>{settings.store_tagline || 'Cardápio digital integrado ao Instagram, Facebook e Chatbot Maria'}</div>
@@ -221,7 +220,7 @@ export function App() {
                 href={whatsappDemoUrl()}
                 target="_blank"
                 rel="noreferrer"
-                className="rounded-full bg-zinc-100 px-4 py-2 font-bold text-zinc-950 hover:bg-white transition"
+                className="rounded-full bg-[#FAF8F5] px-4 py-2 font-bold text-[#2D221A] hover:bg-white transition"
               >
                 WhatsApp Oficial
               </a>
@@ -229,7 +228,7 @@ export function App() {
                 href={`https://instagram.com/${settings.instagram_handle || 'labellatavolamodelo'}`}
                 target="_blank"
                 rel="noreferrer"
-                className="rounded-full border border-white/20 px-4 py-2 font-semibold text-zinc-100 hover:bg-white/10 transition"
+                className="rounded-full border border-[#D5AF82]/40 px-4 py-2 font-semibold text-[#F5EDE2] hover:bg-white/10 transition"
               >
                 @{settings.instagram_handle || 'labellatavolamodelo'}
               </a>

@@ -73,7 +73,7 @@ const BANNER_SLOT_OPTIONS = [
 export function AdminDashboard({ onNavigate }) {
   const [user, setUser] = useState(null);
   const [checking, setChecking] = useState(true);
-  const [email, setEmail] = useState('oquartodasideias@gmail.com');
+  const [email, setEmail] = useState('Contateste@gmail.com');
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
 
@@ -543,39 +543,39 @@ export function AdminDashboard({ onNavigate }) {
 
   if (checking) {
     return (
-      <div className="mx-auto max-w-4xl px-4 py-20 text-center text-zinc-300">
-        <div className="inline-flex h-8 w-8 animate-spin rounded-full border-2 border-amber-400 border-t-transparent" />
+      <div className="mx-auto max-w-4xl px-4 py-20 text-center text-[#5A5D64]">
+        <div className="inline-flex h-8 w-8 animate-spin rounded-full border-2 border-[#6E4427] border-t-transparent" />
         <p className="mt-3 text-xs font-semibold">Verificando sessão administrativa...</p>
       </div>
     );
   }
 
-  // TELA DE LOGIN
+  // TELA DE LOGIN (Aço Escovado & Madeira Nobre)
   if (!user) {
     return (
-      <div className="mx-auto max-w-md px-4 py-16 text-zinc-100">
-        <div className="rounded-3xl border border-white/20 bg-zinc-900/90 p-8 shadow-2xl backdrop-blur-xl space-y-6">
+      <div className="mx-auto max-w-md px-4 py-14 text-[#26272B]">
+        <div className="rounded-3xl border border-[#CFCAC0] bg-[#FAF8F5] p-8 shadow-2xl space-y-6">
           <div className="text-center space-y-2">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-400 text-zinc-950 font-black shadow-lg">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#5E3A22] to-[#3A2416] text-[#F5EDE2] font-black shadow-lg ring-2 ring-[#DFB98B]/40">
               <ChefHat className="h-7 w-7" />
             </div>
-            <h1 className="font-display text-2xl font-extrabold text-white">
+            <h1 className="font-display text-2xl font-bold text-[#2A2018]">
               Painel de Gestão Gastrô
             </h1>
-            <p className="text-xs text-zinc-400">
-              Administração, KDS de Cozinha, Redes Sociais e Atendimento
+            <p className="text-xs text-[#5A5D64]">
+              Administração, KDS de Cozinha, Socialbot, Redes Sociais e Atendimento
             </p>
           </div>
 
           {loginError && (
-            <div className="rounded-2xl border border-red-500/30 bg-red-950/40 p-3 text-xs text-red-300">
+            <div className="rounded-2xl border border-red-300 bg-red-50 p-3 text-xs text-red-800">
               {loginError}
             </div>
           )}
 
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-zinc-400">
+              <label className="text-xs font-bold uppercase tracking-wider text-[#5A5D64]">
                 E-mail de Acesso
               </label>
               <input
@@ -583,12 +583,12 @@ export function AdminDashboard({ onNavigate }) {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="mt-1 w-full rounded-2xl border border-white/15 bg-zinc-800 px-4 py-2.5 text-xs text-white placeholder:text-zinc-500 focus:border-amber-400 focus:outline-none"
+                className="mt-1 w-full rounded-2xl border border-[#CBC5BA] bg-white px-4 py-2.5 text-xs text-[#26272B] placeholder:text-[#8E9096] focus:border-[#7A5130] focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-zinc-400">
+              <label className="text-xs font-bold uppercase tracking-wider text-[#5A5D64]">
                 Senha
               </label>
               <input
@@ -597,22 +597,22 @@ export function AdminDashboard({ onNavigate }) {
                 placeholder="••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="mt-1 w-full rounded-2xl border border-white/15 bg-zinc-800 px-4 py-2.5 text-xs text-white placeholder:text-zinc-500 focus:border-amber-400 focus:outline-none"
+                className="mt-1 w-full rounded-2xl border border-[#CBC5BA] bg-white px-4 py-2.5 text-xs text-[#26272B] placeholder:text-[#8E9096] focus:border-[#7A5130] focus:outline-none"
               />
             </div>
 
             <button
               type="submit"
-              className="w-full rounded-2xl bg-amber-400 py-3.5 text-xs font-black text-zinc-950 shadow-xl hover:bg-amber-300 transition cursor-pointer"
+              className="w-full rounded-2xl bg-gradient-to-r from-[#5E3A22] to-[#3F2616] py-3.5 text-xs font-extrabold text-white shadow-xl hover:from-[#6F4529] hover:to-[#4B2E1B] transition cursor-pointer"
             >
               Entrar no Painel
             </button>
           </form>
 
           {/* Dica de Contas Demonstrativas para Testes da Hierarquia */}
-          <div className="rounded-2xl border border-white/10 bg-zinc-800/40 p-3 text-[11px] text-zinc-400 space-y-1">
-            <div className="font-bold text-amber-400">Contas padrão para teste da hierarquia:</div>
-            <div>• <strong>Admin Geral:</strong> oquartodasideias@gmail.com / Quarto@2026!</div>
+          <div className="rounded-2xl border border-[#DDD7CC] bg-[#F2EFE9] p-3.5 text-[11px] text-[#555860] space-y-1">
+            <div className="font-bold text-[#6E4427]">Contas de teste da hierarquia:</div>
+            <div>• <strong>Admin Geral:</strong> Contateste@gmail.com / oquartodasideias</div>
             <div>• <strong>Gerente Cozinha / KDS:</strong> chefcarmelo@lojamodelo.com.br / Cozinha@2026!</div>
             <div>• <strong>Funcionário Cozinha:</strong> funcionario1@lojamodelo.com.br / Equipe@2026!</div>
           </div>
@@ -624,36 +624,36 @@ export function AdminDashboard({ onNavigate }) {
   const roleLabel = user.role_label || user.role;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 text-zinc-100 space-y-6">
+    <div className="mx-auto max-w-7xl px-4 py-8 text-[#26272B] space-y-6">
       {/* Toast Feedback */}
       {feedbackMsg && (
-        <div className="fixed top-20 right-6 z-50 rounded-2xl border border-amber-400/40 bg-zinc-900/95 px-5 py-3 text-xs font-bold text-amber-300 shadow-2xl backdrop-blur-md">
+        <div className="fixed top-20 right-6 z-50 rounded-2xl border border-[#DFB98B]/50 surface-wood-steel px-5 py-3 text-xs font-bold text-[#FAF6F0] shadow-2xl">
           {feedbackMsg}
         </div>
       )}
 
       {/* Header do Painel */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-white/10 pb-5">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-[#CFCAC0] pb-5">
         <div className="flex items-center gap-3.5">
           <button
             type="button"
             onClick={() => onNavigate('/')}
-            className="flex h-10 w-10 items-center justify-center rounded-2xl border border-white/15 bg-zinc-900 text-zinc-300 hover:bg-zinc-800 cursor-pointer"
+            className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#C6C0B5] bg-[#FAF8F5] text-[#3C3E44] hover:border-[#7A5130] cursor-pointer shadow-xs"
             title="Voltar à Loja"
           >
             <ArrowLeft className="h-4 w-4" />
           </button>
           <div>
-            <div className="flex items-center gap-2">
-              <h1 className="font-display text-2xl font-extrabold text-white">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="font-display text-2xl font-bold text-[#2A2018]">
                 Painel Gastronômico
               </h1>
-              <span className="rounded-full bg-amber-400/20 px-2.5 py-0.5 text-[11px] font-black text-amber-300">
+              <span className="rounded-full border border-[#D5BCA0] bg-[#EFE7DC] px-2.5 py-0.5 text-[11px] font-extrabold text-[#6E4427]">
                 {roleLabel}
               </span>
             </div>
-            <p className="text-xs text-zinc-400 mt-0.5">
-              Conectado como <strong>{user.name}</strong> ({user.email})
+            <p className="text-xs text-[#5A5D64] mt-0.5">
+              Conectado como <strong className="text-[#2A2018]">{user.name}</strong> ({user.email})
             </p>
           </div>
         </div>
@@ -662,14 +662,14 @@ export function AdminDashboard({ onNavigate }) {
           <button
             type="button"
             onClick={() => onNavigate('/')}
-            className="rounded-full border border-white/20 bg-zinc-900 px-4 py-2 text-xs font-bold text-zinc-200 hover:bg-zinc-800 transition cursor-pointer"
+            className="rounded-full border border-[#C6C0B5] bg-[#FAF8F5] px-4 py-2 text-xs font-bold text-[#3C3E44] hover:border-[#7A5130] transition cursor-pointer"
           >
             Ver Cardápio Público
           </button>
           <button
             type="button"
             onClick={handleLogout}
-            className="inline-flex items-center gap-1.5 rounded-full border border-red-500/30 bg-red-950/40 px-4 py-2 text-xs font-bold text-red-300 hover:bg-red-900/50 transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-full border border-red-300 bg-red-50 px-4 py-2 text-xs font-bold text-red-800 hover:bg-red-100 transition cursor-pointer"
           >
             <LogOut className="h-3.5 w-3.5" />
             Sair
@@ -678,7 +678,7 @@ export function AdminDashboard({ onNavigate }) {
       </div>
 
       {/* Navegação por Abas */}
-      <div className="flex flex-wrap gap-2 border-b border-white/10 pb-3">
+      <div className="flex flex-wrap gap-2 border-b border-[#CFCAC0] pb-3">
         {[
           { id: 'kds', label: '🍳 KDS Cozinha (Ao Vivo)', icon: ChefHat },
           { id: 'orders', label: '📦 Todos os Pedidos', icon: ShoppingBag },
@@ -700,8 +700,8 @@ export function AdminDashboard({ onNavigate }) {
               onClick={() => setTab(item.id)}
               className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold transition cursor-pointer ${
                 isActive
-                  ? 'bg-amber-400 text-zinc-950 shadow-md'
-                  : 'border border-white/10 bg-zinc-900/60 text-zinc-300 hover:bg-zinc-800'
+                  ? 'bg-gradient-to-r from-[#5E3A22] to-[#3F2616] text-[#FAF6F0] shadow-md'
+                  : 'border border-[#CFCAC0] bg-[#FAF8F5] text-[#45484F] hover:border-[#8B5A2B] hover:text-[#2A2018]'
               }`}
             >
               <IconComp className="h-3.5 w-3.5" />
@@ -721,6 +721,8 @@ export function AdminDashboard({ onNavigate }) {
         />
       )}
 
+      {tab !== 'socialbot' && (
+        <div className="rounded-3xl border border-[#C6BBAE] bg-gradient-to-br from-[#303237] via-[#372C24] to-[#422E21] p-5 sm:p-7 text-zinc-100 shadow-xl space-y-6">
       {/* ========================================================
           ABA 1: KDS (KITCHEN DISPLAY SYSTEM / TELA DE PRODUÇÃO)
           ======================================================== */}
@@ -1902,6 +1904,8 @@ export function AdminDashboard({ onNavigate }) {
               </button>
             </form>
           </div>
+        </div>
+      )}
         </div>
       )}
 

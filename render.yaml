@@ -26,6 +26,6 @@ services:
       - key: N8N_WEBHOOK_SECRET
         generateValue: true
       - key: ADMIN_EMAIL
-        value: oquartodasideias@gmail.com
+        value: Contateste@gmail.com
       - key: ADMIN_INITIAL_PASSWORD
-        value: Quarto@2026!
+        value: oquartodasideias

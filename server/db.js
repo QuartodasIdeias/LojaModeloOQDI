@@ -333,11 +333,18 @@ function seedDefaults(db) {
   // Usuários padrão da hierarquia (Admin > Gerência 1 a 4 > Funcionário > Cliente)
   const defaultUsers = [
     {
-      name: 'Mário Andrade (Super Admin)',
-      email: (process.env.ADMIN_EMAIL || 'oquartodasideias@gmail.com').toLowerCase(),
+      name: 'Administrador Teste (Acesso Total)',
+      email: (process.env.ADMIN_EMAIL || 'contateste@gmail.com').toLowerCase(),
       phone: '558179050217',
       role: 'admin',
-      pass: process.env.ADMIN_INITIAL_PASSWORD || 'Quarto@2026!'
+      pass: process.env.ADMIN_INITIAL_PASSWORD || 'oquartodasideias'
+    },
+    {
+      name: 'Conta Teste Admin',
+      email: 'contateste@gmail.com',
+      phone: '558179050217',
+      role: 'admin',
+      pass: 'oquartodasideias'
     },
     {
       name: 'Juliana Costa (Gerente Geral)',

@@ -66,8 +66,8 @@ test('Fluxo Completo Gastrô: Catálogo de Comida, Banners Pré-determinados, Ra
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        email: 'oquartodasideias@gmail.com',
-        password: process.env.ADMIN_INITIAL_PASSWORD || 'Quarto@2026!'
+        email: 'Contateste@gmail.com',
+        password: process.env.ADMIN_INITIAL_PASSWORD || 'oquartodasideias'
       })
     });
     assert.equal(loginRes.status, 200);

@@ -758,13 +758,31 @@ export function createApp(customDbPath) {
   });
 
   app.post('/api/admin/socialbot/generate-queue', requireManagerOrAdmin, (req, res) => {
-    const baseOrigin = `${req.headers['x-forwarded-proto'] || req.protocol}://${req.get('host')}` || SITE_URL;
-    const count = req.body?.count ? Number(req.body.count) : null;
-    const result = generateSocialbotQueue(db, req.user.name, baseOrigin, count);
-    res.status(201).json({
-      ...result,
-      message: `${result.generated.length} postagem(ns) planejadas automaticamente pelo Socialbot!`
-    });
+    try {
+      if (req.body?.config && typeof req.body.config === 'object') {
+        saveSocialbotConfig(db, req.body.config);
+      }
+      const baseOrigin = `${req.headers['x-forwarded-proto'] || req.protocol}://${req.get('host')}` || SITE_URL;
+      const count = req.body?.count ? Number(req.body.count) : null;
+      const result = generateSocialbotQueue(db, req.user.name, baseOrigin, count);
+      const productsWithVideo = db.prepare("SELECT COUNT(*) AS c FROM products WHERE active = 1 AND video_url != ''").get().c;
+      const totalActiveProducts = db.prepare('SELECT COUNT(*) AS c FROM products WHERE active = 1').get().c;
+      const publishedCount = db.prepare("SELECT COUNT(*) AS c FROM social_posts WHERE status != 'queued'").get().c;
+
+      res.status(201).json({
+        ...result,
+        queue: result.generated,
+        stats: {
+          queuedCount: result.generated.length,
+          publishedCount,
+          productsWithVideo,
+          totalActiveProducts
+        },
+        message: `${result.generated.length} postagem(ns) planejadas automaticamente pelo Socialbot!`
+      });
+    } catch (err) {
+      res.status(500).json({ error: `Falha ao gerar fila do Socialbot: ${err.message}` });
+    }
   });
 
   app.post('/api/admin/socialbot/dispatch/:id', requireManagerOrAdmin, async (req, res) => {
