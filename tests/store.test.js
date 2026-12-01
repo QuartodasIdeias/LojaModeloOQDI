@@ -203,6 +203,19 @@ test('Fluxo Completo Gastrô: Catálogo de Comida, Banners Pré-determinados, Ra
     const n8nCfg = await n8nCfgRes.json();
     assert.equal(n8nCfg.config.posts_per_day, 3);
 
+    // 10. Roupagens Almoço vs Jantar baseadas no horário e separação do cardápio
+    const lunchRes = await fetch(`${baseUrl}/api/public/bootstrap?local_hour=12:30`);
+    const lunchData = await lunchRes.json();
+    assert.equal(lunchData.activeMealPeriod, 'almoco', '12:30 deve ativar modo Almoço');
+    assert.ok(lunchData.categories.some((c) => c.slug === 'executivos'), 'Almoço deve exibir Executivos');
+    assert.ok(!lunchData.categories.some((c) => c.slug === 'pizzas'), 'Almoço não deve exibir Pizzas exclusivas do jantar');
+
+    const dinnerRes = await fetch(`${baseUrl}/api/public/bootstrap?local_hour=20:00`);
+    const dinnerData = await dinnerRes.json();
+    assert.equal(dinnerData.activeMealPeriod, 'jantar', '20:00 deve ativar modo Jantar');
+    assert.ok(dinnerData.categories.some((c) => c.slug === 'pizzas'), 'Jantar deve exibir Pizzas');
+    assert.ok(!dinnerData.categories.some((c) => c.slug === 'executivos'), 'Jantar não deve exibir Executivos exclusivos do almoço');
+
   } finally {
     server.close();
   }

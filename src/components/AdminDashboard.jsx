@@ -77,8 +77,8 @@ export function AdminDashboard({ onNavigate }) {
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
 
-  // 'kds' | 'orders' | 'products' | 'banners' | 'social' | 'chat' | 'users' | 'finance' | 'settings'
-  const [tab, setTab] = useState('kds');
+  const [tab, setTab] = useState('overview');
+  const [mealFilter, setMealFilter] = useState('todos'); // 'todos' | 'almoco' | 'jantar' | 'ambos'
   const [overview, setOverview] = useState(null);
   const [finance, setFinance] = useState(null);
   const [kdsOrders, setKdsOrders] = useState([]);
@@ -105,10 +105,14 @@ export function AdminDashboard({ onNavigate }) {
     dietary_tags: 'Artesanal, Favorito do Chef',
     image_url: '',
     video_url: '',
+    meal_period: 'ambos',
     short_description: '',
     featured: true
   });
   const [newCategoryName, setNewCategoryName] = useState('');
+  const [couponForm, setCouponForm] = useState({ code: '', discount_type: 'percent', discount_value: '10', min_order: '40.00' });
+  const [invForm, setInvForm] = useState({ productId: '', type: 'entrada', quantity: '10', reason: 'Reposição de insumos' });
+  const [txForm, setTxForm] = useState({ type: 'despesa', category: 'Insumos / Mercado', description: '', amount: '', payment_method: 'pix' });
 
   // Modal / Form Banner
   const [showBannerForm, setShowBannerForm] = useState(false);
@@ -162,7 +166,12 @@ export function AdminDashboard({ onNavigate }) {
     prep_time_avg: '20-30 min',
     delivery_fee: '7.90',
     opening_hours: 'Seg a Dom: 11h30 às 23h30',
-    store_address: 'Av. das Delícias, 1500 — Polo Gastronômico'
+    store_address: 'Av. das Delícias, 1500 — Polo Gastronômico',
+    lunch_start_hour: '06:00',
+    lunch_end_hour: '16:59',
+    dinner_start_hour: '17:00',
+    dinner_end_hour: '05:59',
+    active_mode_override: 'auto'
   });
 
   const [feedbackMsg, setFeedbackMsg] = useState('');
@@ -222,8 +231,16 @@ export function AdminDashboard({ onNavigate }) {
           prep_time_avg: ov.settings.prep_time_avg || '20-30 min',
           delivery_fee: reaisFromCents(ov.settings.delivery_fee_cents || 790),
           opening_hours: ov.settings.opening_hours || 'Seg a Dom: 11h30 às 23h30',
-          store_address: ov.settings.store_address || 'Av. das Delícias, 1500'
+          store_address: ov.settings.store_address || 'Av. das Delícias, 1500',
+          lunch_start_hour: ov.settings.lunch_start_hour || '06:00',
+          lunch_end_hour: ov.settings.lunch_end_hour || '16:59',
+          dinner_start_hour: ov.settings.dinner_start_hour || '17:00',
+          dinner_end_hour: ov.settings.dinner_end_hour || '05:59',
+          active_mode_override: ov.settings.active_mode_override || 'auto'
         });
+      }
+      if (ov.products?.[0]) {
+        setInvForm((f) => (f.productId ? f : { ...f, productId: String(ov.products[0].id) }));
       }
     } catch (err) {
       notify('Erro ao carregar dados: ' + err.message);
@@ -403,6 +420,7 @@ export function AdminDashboard({ onNavigate }) {
         dietary_tags: tagsArray,
         image_url: prodForm.image_url,
         video_url: prodForm.video_url || '',
+        meal_period: prodForm.meal_period || 'ambos',
         short_description: prodForm.short_description,
         featured: prodForm.featured
       };
@@ -517,27 +535,130 @@ export function AdminDashboard({ onNavigate }) {
     }
   }
 
-  // ===== Salvar Configurações Gerais =====
-  async function handleSaveSettings(e) {
-    e.preventDefault();
+  // ===== Salvar Configurações Gerais (inclui Horários Almoço/Jantar) =====
+  async function handleSaveSettings(e, overridePatch = null) {
+    e?.preventDefault();
     try {
+      const merged = overridePatch ? { ...settingsForm, ...overridePatch } : settingsForm;
       await apiRequest('/api/admin/settings', {
         method: 'PATCH',
         body: JSON.stringify({
-          store_name: settingsForm.store_name,
-          store_tagline: settingsForm.store_tagline,
-          whatsapp_number: settingsForm.whatsapp_number,
-          instagram_handle: settingsForm.instagram_handle,
-          free_shipping_min_cents: centsFromReaisInput(settingsForm.free_shipping_min),
-          prep_time_avg: settingsForm.prep_time_avg,
-          delivery_fee_cents: centsFromReaisInput(settingsForm.delivery_fee),
-          opening_hours: settingsForm.opening_hours,
-          store_address: settingsForm.store_address
+          store_name: merged.store_name,
+          store_tagline: merged.store_tagline,
+          whatsapp_number: merged.whatsapp_number,
+          instagram_handle: merged.instagram_handle,
+          free_shipping_min_cents: centsFromReaisInput(merged.free_shipping_min),
+          prep_time_avg: merged.prep_time_avg,
+          delivery_fee_cents: centsFromReaisInput(merged.delivery_fee),
+          opening_hours: merged.opening_hours,
+          store_address: merged.store_address,
+          lunch_start_hour: merged.lunch_start_hour,
+          lunch_end_hour: merged.lunch_end_hour,
+          dinner_start_hour: merged.dinner_start_hour,
+          dinner_end_hour: merged.dinner_end_hour,
+          active_mode_override: merged.active_mode_override
         })
       });
-      notify('Configurações da loja atualizadas!');
+      if (overridePatch) setSettingsForm(merged);
+      notify('Configurações e regras de turno atualizadas!');
     } catch (err) {
       notify('Erro ao salvar: ' + err.message);
+    }
+  }
+
+  async function handleAddCategory(e) {
+    e.preventDefault();
+    if (!newCategoryName.trim()) return;
+    try {
+      await apiRequest('/api/admin/categories', {
+        method: 'POST',
+        body: JSON.stringify({ name: newCategoryName.trim() })
+      });
+      setNewCategoryName('');
+      notify('Categoria criada com sucesso!');
+      loadAllData();
+    } catch (err) {
+      notify('Erro: ' + err.message);
+    }
+  }
+
+  async function handleSaveCoupon(e) {
+    e.preventDefault();
+    try {
+      await apiRequest('/api/admin/coupons', {
+        method: 'POST',
+        body: JSON.stringify({
+          code: couponForm.code,
+          discount_type: couponForm.discount_type,
+          discount_value: Number(couponForm.discount_value) || 10,
+          min_order_cents: centsFromReaisInput(couponForm.min_order)
+        })
+      });
+      setCouponForm({ code: '', discount_type: 'percent', discount_value: '10', min_order: '40.00' });
+      notify('Cupom salvo com sucesso!');
+      loadAllData();
+    } catch (err) {
+      notify('Erro: ' + err.message);
+    }
+  }
+
+  async function handleDeleteCoupon(id) {
+    try {
+      await apiRequest(`/api/admin/coupons/${id}`, { method: 'DELETE' });
+      notify('Cupom removido.');
+      loadAllData();
+    } catch (err) {
+      notify('Erro: ' + err.message);
+    }
+  }
+
+  async function handleInventoryMove(e) {
+    e.preventDefault();
+    try {
+      await apiRequest('/api/admin/finance/inventory-move', {
+        method: 'POST',
+        body: JSON.stringify({
+          productId: Number(invForm.productId),
+          type: invForm.type,
+          quantity: Number(invForm.quantity) || 1,
+          reason: invForm.reason
+        })
+      });
+      notify('Movimentação de estoque registrada!');
+      loadAllData();
+    } catch (err) {
+      notify('Erro no estoque: ' + err.message);
+    }
+  }
+
+  async function handleAddTransaction(e) {
+    e.preventDefault();
+    try {
+      await apiRequest('/api/admin/finance/transactions', {
+        method: 'POST',
+        body: JSON.stringify({
+          type: txForm.type,
+          category: txForm.category,
+          description: txForm.description,
+          amount_cents: centsFromReaisInput(txForm.amount),
+          payment_method: txForm.payment_method
+        })
+      });
+      setTxForm({ type: 'despesa', category: 'Insumos / Mercado', description: '', amount: '', payment_method: 'pix' });
+      notify('Lançamento financeiro registrado!');
+      loadAllData();
+    } catch (err) {
+      notify('Erro no lançamento: ' + err.message);
+    }
+  }
+
+  async function handleDeleteTransaction(id) {
+    try {
+      await apiRequest(`/api/admin/finance/transactions/${id}`, { method: 'DELETE' });
+      notify('Lançamento removido.');
+      loadAllData();
+    } catch (err) {
+      notify('Erro: ' + err.message);
     }
   }
 
@@ -680,16 +801,18 @@ export function AdminDashboard({ onNavigate }) {
       {/* Navegação por Abas */}
       <div className="flex flex-wrap gap-2 border-b border-[#CFCAC0] pb-3">
         {[
+          { id: 'overview', label: '📊 Visão Geral & Turnos', icon: TrendingUp },
           { id: 'kds', label: '🍳 KDS Cozinha (Ao Vivo)', icon: ChefHat },
           { id: 'orders', label: '📦 Todos os Pedidos', icon: ShoppingBag },
-          { id: 'products', label: '🍽️ Cardápio & Pratos', icon: Utensils },
-          { id: 'banners', label: '🖼️ Banners & Vídeos (Slots Fixos)', icon: ImageIcon },
+          { id: 'products', label: '🍽️ Cardápio & Turnos', icon: Utensils },
+          { id: 'coupons', label: '🏷️ Cupons & Estoque', icon: Tag },
+          { id: 'banners', label: '🖼️ Banners & Vídeos', icon: ImageIcon },
           { id: 'socialbot', label: '🤖 Comandos Socialbot', icon: Bot },
-          { id: 'social', label: '📱 Redes Sociais (Meta / IG & FB)', icon: Instagram },
+          { id: 'social', label: '📱 Redes Sociais (Meta)', icon: Instagram },
           { id: 'chat', label: '💬 Atendimento Unificado', icon: MessageCircle },
           { id: 'users', label: '👥 Hierarquia & Equipe', icon: Users },
           { id: 'finance', label: '💰 Finanças & DRE', icon: DollarSign },
-          { id: 'settings', label: '⚙️ Configurações da Loja', icon: Settings }
+          { id: 'settings', label: '⚙️ Configurações & Horários', icon: Settings }
         ].map((item) => {
           const IconComp = item.icon;
           const isActive = tab === item.id;
@@ -723,6 +846,211 @@ export function AdminDashboard({ onNavigate }) {
 
       {tab !== 'socialbot' && (
         <div className="rounded-3xl border border-[#C6BBAE] bg-gradient-to-br from-[#303237] via-[#372C24] to-[#422E21] p-5 sm:p-7 text-zinc-100 shadow-xl space-y-6">
+      {/* ========================================================
+          ABA 0: VISÃO GERAL & CONTROLE DE ROUPAGENS (ALMOÇO / JANTAR)
+          ======================================================== */}
+      {tab === 'overview' && (
+        <div className="space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <h2 className="font-display text-xl font-extrabold text-white">
+                Painel Executivo & Controle de Roupagens (Almoço vs Jantar)
+              </h2>
+              <p className="text-xs text-zinc-300 mt-0.5">
+                Monitore vendas, pratos por turno e visualize como o cliente enxerga o site de dia e de noite.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <a
+                href="/?turno=almoco"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#F5E9DA] px-4 py-2 text-xs font-extrabold text-[#5E3B1E] hover:bg-white transition shadow"
+              >
+                ☀️ Visualizar Almoço
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+              <a
+                href="/?turno=jantar"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#DFB98B] px-4 py-2 text-xs font-extrabold text-[#26170D] hover:bg-[#ECCBA2] transition shadow"
+              >
+                🌙 Visualizar Jantar
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-2xl border border-white/15 bg-zinc-900/70 p-4">
+              <div className="text-[11px] uppercase text-zinc-400 font-bold">Total de Pedidos</div>
+              <div className="mt-1 font-mono text-2xl font-extrabold text-white">{overview?.metrics?.totalOrders || 0}</div>
+            </div>
+            <div className="rounded-2xl border border-white/15 bg-zinc-900/70 p-4">
+              <div className="text-[11px] uppercase text-zinc-400 font-bold">Receita Registrada</div>
+              <div className="mt-1 font-mono text-2xl font-extrabold text-emerald-400">{formatCurrency(overview?.metrics?.simulatedRevenueCents || 0)}</div>
+            </div>
+            <div className="rounded-2xl border border-white/15 bg-zinc-900/70 p-4">
+              <div className="text-[11px] uppercase text-zinc-400 font-bold">Pratos (Almoço / Jantar / Ambos)</div>
+              <div className="mt-1 font-mono text-lg font-extrabold text-amber-300">
+                ☀️ {(overview?.products || []).filter((p) => p.meal_period === 'almoco').length} · 🌙 {(overview?.products || []).filter((p) => p.meal_period === 'jantar').length} · 🔄 {(overview?.products || []).filter((p) => !p.meal_period || p.meal_period === 'ambos').length}
+              </div>
+            </div>
+            <div className="rounded-2xl border border-white/15 bg-zinc-900/70 p-4">
+              <div className="text-[11px] uppercase text-zinc-400 font-bold">Contatos no Chat Unificado</div>
+              <div className="mt-1 font-mono text-2xl font-extrabold text-white">{overview?.metrics?.totalContacts || 0}</div>
+            </div>
+          </div>
+
+          {/* Controle Rápido do Modo de Exibição (Almoço / Jantar / Automático) */}
+          <div className="rounded-3xl border border-white/15 bg-zinc-900/80 p-6 space-y-4">
+            <div>
+              <h3 className="font-display text-base font-bold text-white">
+                Controle da Roupagem Ativa na Loja
+              </h3>
+              <p className="text-xs text-zinc-400 mt-0.5">
+                No modo <strong>Automático</strong>, o site muda de cores e pratos automaticamente conforme o horário configurado ({settingsForm.lunch_start_hour} às {settingsForm.lunch_end_hour} = Almoço; {settingsForm.dinner_start_hour} às {settingsForm.dinner_end_hour} = Jantar).
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2.5">
+              {[
+                { id: 'auto', label: '⏱️ Automático pelo Horário' },
+                { id: 'almoco', label: '☀️ Forçar Roupagem Almoço' },
+                { id: 'jantar', label: '🌙 Forçar Roupagem Jantar' }
+              ].map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => handleSaveSettings(null, { active_mode_override: m.id })}
+                  className={`rounded-full px-4 py-2 text-xs font-extrabold transition cursor-pointer ${
+                    settingsForm.active_mode_override === m.id
+                      ? 'bg-[#DFB98B] text-[#26170D] shadow-md'
+                      : 'border border-white/20 bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================
+          ABA: CUPONS & ESTOQUE
+          ======================================================== */}
+      {tab === 'coupons' && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div className="rounded-3xl border border-white/15 bg-zinc-900/80 p-6 space-y-4">
+            <h3 className="font-display text-lg font-bold text-white">🏷️ Cupons de Desconto</h3>
+            <form onSubmit={handleSaveCoupon} className="grid gap-3 sm:grid-cols-2">
+              <input
+                type="text"
+                required
+                placeholder="Código (ex: ALMOCO15)"
+                value={couponForm.code}
+                onChange={(e) => setCouponForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))}
+                className="rounded-xl border border-white/15 bg-zinc-800 px-3 py-2 text-xs text-white font-mono uppercase"
+              />
+              <select
+                value={couponForm.discount_type}
+                onChange={(e) => setCouponForm((f) => ({ ...f, discount_type: e.target.value }))}
+                className="rounded-xl border border-white/15 bg-zinc-800 px-3 py-2 text-xs text-white"
+              >
+                <option value="percent">Percentual (%)</option>
+                <option value="fixed">Valor Fixo (centavos)</option>
+              </select>
+              <input
+                type="number"
+                required
+                placeholder="Valor do desconto"
+                value={couponForm.discount_value}
+                onChange={(e) => setCouponForm((f) => ({ ...f, discount_value: e.target.value }))}
+                className="rounded-xl border border-white/15 bg-zinc-800 px-3 py-2 text-xs text-white"
+              />
+              <input
+                type="text"
+                placeholder="Pedido mínimo (R$)"
+                value={couponForm.min_order}
+                onChange={(e) => setCouponForm((f) => ({ ...f, min_order: e.target.value }))}
+                className="rounded-xl border border-white/15 bg-zinc-800 px-3 py-2 text-xs text-white"
+              />
+              <button type="submit" className="sm:col-span-2 rounded-xl bg-amber-400 py-2.5 text-xs font-black text-zinc-950 hover:bg-amber-300 cursor-pointer">
+                Criar / Atualizar Cupom
+              </button>
+            </form>
+
+            <div className="space-y-2 pt-2 border-t border-white/10">
+              {(overview?.coupons || []).map((c) => (
+                <div key={c.id} className="flex items-center justify-between rounded-xl bg-zinc-800/70 px-3.5 py-2.5 text-xs">
+                  <div>
+                    <span className="font-mono font-extrabold text-amber-300">{c.code}</span>
+                    <span className="ml-2 text-zinc-300">
+                      {c.discount_type === 'percent' ? `${c.discount_value}% OFF` : formatCurrency(c.discount_value)}
+                    </span>
+                    <span className="ml-2 text-[10px] text-zinc-400">
+                      (mín. {formatCurrency(c.min_order_cents)})
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteCoupon(c.id)}
+                    className="rounded-lg bg-red-950/50 p-1.5 text-red-300 hover:bg-red-900/60"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-3xl border border-white/15 bg-zinc-900/80 p-6 space-y-4">
+            <h3 className="font-display text-lg font-bold text-white">📦 Movimentação Rápida de Estoque</h3>
+            <form onSubmit={handleInventoryMove} className="space-y-3">
+              <select
+                value={invForm.productId}
+                onChange={(e) => setInvForm((f) => ({ ...f, productId: e.target.value }))}
+                className="w-full rounded-xl border border-white/15 bg-zinc-800 px-3 py-2 text-xs text-white"
+              >
+                {(overview?.products || []).map((p) => (
+                  <option key={p.id} value={p.id}>{p.name} (Atual: {p.stock} un.)</option>
+                ))}
+              </select>
+              <div className="grid grid-cols-2 gap-3">
+                <select
+                  value={invForm.type}
+                  onChange={(e) => setInvForm((f) => ({ ...f, type: e.target.value }))}
+                  className="rounded-xl border border-white/15 bg-zinc-800 px-3 py-2 text-xs text-white"
+                >
+                  <option value="entrada">Entrada (+)</option>
+                  <option value="saida">Saída (-)</option>
+                  <option value="ajuste">Ajuste Exato (=)</option>
+                </select>
+                <input
+                  type="number"
+                  min="1"
+                  required
+                  value={invForm.quantity}
+                  onChange={(e) => setInvForm((f) => ({ ...f, quantity: e.target.value }))}
+                  className="rounded-xl border border-white/15 bg-zinc-800 px-3 py-2 text-xs text-white"
+                />
+              </div>
+              <input
+                type="text"
+                placeholder="Motivo (ex: Produção do dia)"
+                value={invForm.reason}
+                onChange={(e) => setInvForm((f) => ({ ...f, reason: e.target.value }))}
+                className="w-full rounded-xl border border-white/15 bg-zinc-800 px-3 py-2 text-xs text-white"
+              />
+              <button type="submit" className="w-full rounded-xl bg-amber-400 py-2.5 text-xs font-black text-zinc-950 hover:bg-amber-300 cursor-pointer">
+                Registrar Movimentação
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* ========================================================
           ABA 1: KDS (KITCHEN DISPLAY SYSTEM / TELA DE PRODUÇÃO)
           ======================================================== */}
@@ -938,6 +1266,7 @@ export function AdminDashboard({ onNavigate }) {
                   dietary_tags: 'Artesanal, Favorito do Chef',
                   image_url: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=800&q=80',
                   video_url: '',
+                  meal_period: 'ambos',
                   short_description: '',
                   featured: true
                 });
@@ -950,9 +1279,47 @@ export function AdminDashboard({ onNavigate }) {
             </button>
           </div>
 
+          {/* Filtro por Turno (Almoço / Jantar / Ambos) + Nova Categoria */}
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl border border-white/10 bg-zinc-900/60 p-3.5">
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { id: 'todos', label: 'Todos' },
+                { id: 'almoco', label: '☀️ Almoço' },
+                { id: 'jantar', label: '🌙 Jantar' },
+                { id: 'ambos', label: '☀️🌙 Ambos' }
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setMealFilter(f.id)}
+                  className={`rounded-full px-3 py-1 text-xs font-bold cursor-pointer transition ${
+                    mealFilter === f.id ? 'bg-amber-400 text-zinc-950' : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            <form onSubmit={handleAddCategory} className="flex gap-2">
+              <input
+                type="text"
+                placeholder="Nova categoria..."
+                value={newCategoryName}
+                onChange={(e) => setNewCategoryName(e.target.value)}
+                className="rounded-full border border-white/15 bg-zinc-800 px-3 py-1 text-xs text-white focus:outline-none"
+              />
+              <button type="submit" className="rounded-full bg-zinc-700 px-3 py-1 text-xs font-bold text-white hover:bg-zinc-600 cursor-pointer">
+                + Categoria
+              </button>
+            </form>
+          </div>
+
           {/* Grid de Pratos Cadastrados */}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {overview?.products?.map((p) => (
+            {(overview?.products || [])
+              .filter((p) => mealFilter === 'todos' || (p.meal_period || 'ambos') === mealFilter)
+              .map((p) => (
               <div
                 key={p.id}
                 className="flex flex-col justify-between rounded-3xl border border-white/10 bg-zinc-900/80 p-5 shadow-xl backdrop-blur-md space-y-3"
@@ -967,9 +1334,12 @@ export function AdminDashboard({ onNavigate }) {
                   </div>
 
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <span className="rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-bold text-amber-300 uppercase">
                         {p.category_slug}
+                      </span>
+                      <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-zinc-200">
+                        {p.meal_period === 'almoco' ? '☀️ Almoço' : p.meal_period === 'jantar' ? '🌙 Jantar' : '☀️🌙 Ambos'}
                       </span>
                       <span className="text-xs text-zinc-400">⏱️ {p.prep_time_minutes || 20} min</span>
                       {p.video_url && (
@@ -1010,6 +1380,7 @@ export function AdminDashboard({ onNavigate }) {
                         dietary_tags: Array.isArray(p.dietary_tags) ? p.dietary_tags.join(', ') : (p.dietary_tags || ''),
                         image_url: p.image_url || '',
                         video_url: p.video_url || '',
+                        meal_period: p.meal_period || 'ambos',
                         short_description: p.short_description || '',
                         featured: Boolean(p.featured)
                       });
@@ -1765,6 +2136,73 @@ export function AdminDashboard({ onNavigate }) {
               </div>
             </div>
           </div>
+
+          {/* Lançamento de Receitas e Despesas */}
+          <div className="grid gap-6 lg:grid-cols-12">
+            <form onSubmit={handleAddTransaction} className="lg:col-span-5 rounded-3xl border border-white/15 bg-zinc-900/80 p-5 space-y-3">
+              <h3 className="font-display text-sm font-bold text-white">Novo Lançamento Financeiro</h3>
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={txForm.type}
+                  onChange={(e) => setTxForm((f) => ({ ...f, type: e.target.value }))}
+                  className="rounded-xl border border-white/15 bg-zinc-800 px-3 py-2 text-xs text-white"
+                >
+                  <option value="despesa">Despesa (-)</option>
+                  <option value="receita">Receita (+)</option>
+                </select>
+                <input
+                  type="text"
+                  required
+                  placeholder="Valor (R$)"
+                  value={txForm.amount}
+                  onChange={(e) => setTxForm((f) => ({ ...f, amount: e.target.value }))}
+                  className="rounded-xl border border-white/15 bg-zinc-800 px-3 py-2 text-xs text-white"
+                />
+              </div>
+              <input
+                type="text"
+                placeholder="Categoria (ex: Insumos, Embalagens)"
+                value={txForm.category}
+                onChange={(e) => setTxForm((f) => ({ ...f, category: e.target.value }))}
+                className="w-full rounded-xl border border-white/15 bg-zinc-800 px-3 py-2 text-xs text-white"
+              />
+              <input
+                type="text"
+                required
+                placeholder="Descrição do lançamento"
+                value={txForm.description}
+                onChange={(e) => setTxForm((f) => ({ ...f, description: e.target.value }))}
+                className="w-full rounded-xl border border-white/15 bg-zinc-800 px-3 py-2 text-xs text-white"
+              />
+              <button type="submit" className="w-full rounded-xl bg-amber-400 py-2.5 text-xs font-black text-zinc-950 hover:bg-amber-300 cursor-pointer">
+                Lançar no Caixa
+              </button>
+            </form>
+
+            <div className="lg:col-span-7 rounded-3xl border border-white/15 bg-zinc-900/80 p-5 space-y-3">
+              <h3 className="font-display text-sm font-bold text-white">Últimos Lançamentos</h3>
+              {(finance.transactions || []).length === 0 ? (
+                <p className="text-xs text-zinc-400">Nenhum lançamento manual cadastrado.</p>
+              ) : (
+                <div className="space-y-2 max-h-60 overflow-y-auto">
+                  {(finance.transactions || []).map((tx) => (
+                    <div key={tx.id} className="flex items-center justify-between rounded-xl bg-zinc-800/70 px-3 py-2 text-xs">
+                      <div>
+                        <span className={`font-bold ${tx.type === 'receita' ? 'text-emerald-400' : 'text-rose-400'}`}>
+                          {tx.type === 'receita' ? '+' : '-'}{formatCurrency(tx.amount_cents)}
+                        </span>
+                        <span className="ml-2 text-white font-semibold">{tx.description}</span>
+                        <span className="ml-2 text-[10px] text-zinc-400">({tx.category})</span>
+                      </div>
+                      <button type="button" onClick={() => handleDeleteTransaction(tx.id)} className="text-red-300 hover:text-red-200">
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       )}
 
@@ -1896,6 +2334,45 @@ export function AdminDashboard({ onNavigate }) {
                 </div>
               </div>
 
+              {/* Horários das Roupagens Almoço & Jantar */}
+              <div className="rounded-2xl border border-amber-400/25 bg-zinc-800/60 p-4 space-y-3">
+                <div className="text-xs font-extrabold text-amber-300 uppercase tracking-wider">
+                  ☀️🌙 Regras de Troca Automática: Almoço vs Jantar
+                </div>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div>
+                    <label className="text-[10px] font-bold uppercase text-zinc-400">Início Almoço</label>
+                    <input
+                      type="time"
+                      value={settingsForm.lunch_start_hour}
+                      onChange={(e) => setSettingsForm((prev) => ({ ...prev, lunch_start_hour: e.target.value }))}
+                      className="mt-1 w-full rounded-xl border border-white/15 bg-zinc-900 px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold uppercase text-zinc-400">Fim Almoço</label>
+                    <input
+                      type="time"
+                      value={settingsForm.lunch_end_hour}
+                      onChange={(e) => setSettingsForm((prev) => ({ ...prev, lunch_end_hour: e.target.value }))}
+                      className="mt-1 w-full rounded-xl border border-white/15 bg-zinc-900 px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold uppercase text-zinc-400">Modo de Exibição</label>
+                    <select
+                      value={settingsForm.active_mode_override}
+                      onChange={(e) => setSettingsForm((prev) => ({ ...prev, active_mode_override: e.target.value }))}
+                      className="mt-1 w-full rounded-xl border border-white/15 bg-zinc-900 px-3 py-2 text-xs text-white"
+                    >
+                      <option value="auto">Automático pelo Horário</option>
+                      <option value="almoco">Forçar Almoço</option>
+                      <option value="jantar">Forçar Jantar</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
               <button
                 type="submit"
                 className="rounded-2xl bg-amber-400 px-8 py-3.5 text-xs font-black text-zinc-950 hover:bg-amber-300 transition shadow cursor-pointer"
@@ -1953,6 +2430,22 @@ export function AdminDashboard({ onNavigate }) {
                     ))}
                   </select>
                 </div>
+              </div>
+
+              {/* Classificação de Turno: Almoço / Jantar / Ambos */}
+              <div>
+                <label className="text-[11px] font-bold uppercase text-amber-300">
+                  ☀️🌙 Disponibilidade no Cardápio (Almoço vs Jantar)
+                </label>
+                <select
+                  value={prodForm.meal_period || 'ambos'}
+                  onChange={(e) => setProdForm((prev) => ({ ...prev, meal_period: e.target.value }))}
+                  className="mt-1 w-full rounded-xl border border-amber-400/30 bg-zinc-800 px-3 py-2 text-xs text-white focus:outline-none"
+                >
+                  <option value="ambos">☀️🌙 Almoço e Jantar (Disponível o dia todo)</option>
+                  <option value="almoco">☀️ Somente Almoço (Cardápio Diurno)</option>
+                  <option value="jantar">🌙 Somente Jantar (Cardápio Noturno)</option>
+                </select>
               </div>
 
               {/* Tempo de Produção & Porção (NICHO COMIDA) */}

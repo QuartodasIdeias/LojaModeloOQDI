@@ -72,6 +72,7 @@ function initSchema(db) {
       dietary_tags TEXT DEFAULT '[]',
       customization_options TEXT DEFAULT '[]',
       video_url TEXT DEFAULT '',
+      meal_period TEXT NOT NULL DEFAULT 'ambos',
       weight_grams INTEGER NOT NULL DEFAULT 500,
       height_cm INTEGER NOT NULL DEFAULT 12,
       width_cm INTEGER NOT NULL DEFAULT 18,
@@ -273,6 +274,9 @@ function initSchema(db) {
   if (!prodCols.includes('video_url')) {
     db.exec("ALTER TABLE products ADD COLUMN video_url TEXT DEFAULT '';");
   }
+  if (!prodCols.includes('meal_period')) {
+    db.exec("ALTER TABLE products ADD COLUMN meal_period TEXT NOT NULL DEFAULT 'ambos';");
+  }
 
   const spCols = db.prepare("PRAGMA table_info(social_posts)").all().map((c) => c.name);
   if (!spCols.includes('format')) {
@@ -317,6 +321,11 @@ function seedDefaults(db) {
     delivery_fee_cents: '790',
     opening_hours: 'Seg a Dom: 11h30 às 23h30',
     store_address: 'Av. das Delícias, 1500 — Polo Gastronômico',
+    lunch_start_hour: '06:00',
+    lunch_end_hour: '16:59',
+    dinner_start_hour: '17:00',
+    dinner_end_hour: '05:59',
+    active_mode_override: 'auto',
     meta_app_id: '',
     meta_app_secret: '',
     meta_access_token: '',
@@ -458,10 +467,10 @@ function seedDefaults(db) {
           INSERT OR IGNORE INTO products (
             slug, sku, name, brand, category_slug, short_description, description_html,
             original_price_cents, price_cents, cost_cents, stock,
-            prep_time_minutes, portion_size, ingredients, dietary_tags, customization_options, video_url,
+            prep_time_minutes, portion_size, ingredients, dietary_tags, customization_options, video_url, meal_period,
             weight_grams, height_cm, width_cm, length_cm,
             active, featured, source_url, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `);
 
         const getProdId = db.prepare('SELECT id FROM products WHERE slug = ?');
@@ -486,6 +495,7 @@ function seedDefaults(db) {
             typeof p.dietary_tags === 'string' ? p.dietary_tags : JSON.stringify(p.dietary_tags || []),
             typeof p.customization_options === 'string' ? p.customization_options : JSON.stringify(p.customization_options || []),
             p.video_url || '',
+            ['almoco', 'jantar', 'ambos'].includes(p.meal_period) ? p.meal_period : 'ambos',
             p.weight_grams || 450,
             p.height_cm || 10,
             p.width_cm || 15,

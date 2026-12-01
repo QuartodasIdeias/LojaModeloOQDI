@@ -13,17 +13,37 @@ import { UnifiedChatWidget } from './components/UnifiedChatWidget.jsx';
 import { AdminDashboard } from './components/AdminDashboard.jsx';
 import { apiRequest, formatCurrency, whatsappDemoUrl } from './lib/api.js';
 
+function getLocalHHMM() {
+  const now = new Date();
+  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+}
+
+function getInitialMealPeriod() {
+  const params = new URLSearchParams(window.location.search);
+  const forced = (params.get('turno') || params.get('meal_period') || '').toLowerCase();
+  if (forced === 'almoco' || forced === 'jantar') return forced;
+  const h = new Date().getHours();
+  return h >= 6 && h < 17 ? 'almoco' : 'jantar';
+}
+
 export function App() {
   const [route, setRoute] = useState(window.location.pathname || '/');
   const [crossToken] = useState(() => new URLSearchParams(window.location.search).get('c') || '');
+  const [forcedTurno] = useState(() => {
+    const p = new URLSearchParams(window.location.search);
+    const t = (p.get('turno') || p.get('meal_period') || '').toLowerCase();
+    return t === 'almoco' || t === 'jantar' ? t : '';
+  });
+
+  const [mealPeriod, setMealPeriod] = useState(getInitialMealPeriod);
   const [categories, setCategories] = useState([]);
   const [featuredProducts, setFeaturedProducts] = useState([]);
+  const [promotions, setPromotions] = useState([]);
   const [banners, setBanners] = useState([]);
   const [settings, setSettings] = useState({});
   const [products, setProducts] = useState([]);
   const [loadingProducts, setLoadingProducts] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [sort, setSort] = useState('featured');
   const [cartOpen, setCartOpen] = useState(false);
 
   const [cart, setCart] = useState(() => {
@@ -33,6 +53,11 @@ export function App() {
       return [];
     }
   });
+
+  // Aplica a roupagem (cores Almoço vs Jantar) no documento inteiro
+  useEffect(() => {
+    document.documentElement.setAttribute('data-meal-mode', mealPeriod);
+  }, [mealPeriod]);
 
   useEffect(() => {
     localStorage.setItem('lojamodelo_cart', JSON.stringify(cart));
@@ -44,16 +69,23 @@ export function App() {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
+  // Bootstrap com horário local do cliente para o servidor devolver exatamente o turno correto (Almoço ou Jantar)
   useEffect(() => {
-    apiRequest('/api/public/bootstrap')
+    const params = new URLSearchParams();
+    params.set('local_hour', getLocalHHMM());
+    if (forcedTurno) params.set('meal_period', forcedTurno);
+
+    apiRequest(`/api/public/bootstrap?${params.toString()}`)
       .then((res) => {
+        if (res.activeMealPeriod) setMealPeriod(res.activeMealPeriod);
         setCategories(res.categories || []);
         setFeaturedProducts(res.featured || []);
+        setPromotions(res.promotions || []);
         setBanners(res.banners || []);
         setSettings(res.settings || {});
       })
       .catch(() => {});
-  }, []);
+  }, [forcedTurno]);
 
   const activeCategory = route.startsWith('/categoria/')
     ? decodeURIComponent(route.replace('/categoria/', '').split('/')[0])
@@ -63,14 +95,14 @@ export function App() {
     if (route === '/' || route.startsWith('/categoria/')) {
       setLoadingProducts(true);
       const params = new URLSearchParams();
+      params.set('meal_period', mealPeriod);
       if (activeCategory !== 'todos') params.set('category', activeCategory);
       if (searchQuery.trim()) params.set('q', searchQuery.trim());
-      params.set('sort', sort);
       apiRequest(`/api/products?${params.toString()}`)
         .then((res) => setProducts(res.products || []))
         .finally(() => setLoadingProducts(false));
     }
-  }, [route, activeCategory, searchQuery, sort]);
+  }, [route, activeCategory, searchQuery, mealPeriod]);
 
   function navigate(nextPath) {
     if (nextPath !== route) {
@@ -112,9 +144,10 @@ export function App() {
 
   const cartCount = cart.reduce((acc, i) => acc + i.quantity, 0);
   const cartTotalCents = cart.reduce((acc, i) => acc + i.price_cents * i.quantity, 0);
+  const isAdminRoute = route === '/admin';
 
   let content = null;
-  if (route === '/admin') {
+  if (isAdminRoute) {
     content = <AdminDashboard onNavigate={navigate} />;
   } else if (route.startsWith('/rastreio/') || route.startsWith('/pedido/')) {
     const code = decodeURIComponent(route.replace(/^\/(rastreio|pedido)\//, '').split('/')[0]);
@@ -130,112 +163,117 @@ export function App() {
       <HomeAndCatalogPage
         categories={categories}
         featuredProducts={featuredProducts}
+        promotions={promotions}
         products={products}
         banners={banners}
         loading={loadingProducts}
         activeCategory={activeCategory}
-        sort={sort}
-        onSortChange={setSort}
+        mealPeriod={mealPeriod}
         onNavigate={navigate}
         onAddToCart={handleAddToCart}
         searchQuery={searchQuery}
-        cartCount={cartCount}
-        cartTotalCents={cartTotalCents}
-        onOpenCart={() => setCartOpen(true)}
       />
     );
   }
 
   return (
-    <div className="relative min-h-screen flex flex-col text-[#26272B]">
-      <InteractiveMotionBackground />
+    <div
+      data-meal-mode={mealPeriod}
+      className="relative min-h-screen flex flex-col"
+      style={{ color: 'var(--ink-primary)' }}
+    >
+      <InteractiveMotionBackground mealPeriod={mealPeriod} />
 
       <DemoBannerAndNav
         categories={categories}
         cartCount={cartCount}
+        cartTotalCents={cartTotalCents}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         onNavigate={navigate}
         onOpenCart={() => setCartOpen(true)}
         activeCategory={activeCategory}
+        mealPeriod={mealPeriod}
+        route={route}
+        settings={settings}
       />
 
-      <main className="flex-1">{content}</main>
+      {/* Área principal deslocada pela sidebar fixa no PC (exceto em /admin) */}
+      <div className={`flex-1 flex flex-col ${isAdminRoute ? '' : 'lg:pl-64'}`}>
+        <main className="flex-1">{content}</main>
 
-      {/* BARRA FLUTUANTE DE SACOLA ESTILO IFOOD EM MADEIRA & AÇO */}
-      {cartCount > 0 && !cartOpen && route !== '/admin' && (
-        <div className="fixed bottom-4 left-4 right-4 z-40 sm:left-auto sm:right-6 sm:bottom-20 max-w-md ml-auto">
+        {!isAdminRoute && (
+          <footer className="mt-8 border-t surface-wood-steel brushed-sheen text-[#D8D1C7] py-8 px-5 pb-24 lg:pb-8" style={{ borderColor: 'var(--border-metal)' }}>
+            <div className="mx-auto max-w-6xl space-y-5">
+              <div className="rounded-2xl border border-[#DFB98B]/25 bg-white/8 p-4 text-xs text-[#EFE9E1] flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <span className="font-mono font-bold text-[#DFB98B] uppercase tracking-wider">Cardápio Modelo: </span>
+                  Ambiente demonstrativo criado por <strong>O Quarto das Ideias</strong>. Nenhuma cobrança real é realizada.
+                </div>
+                <a
+                  href={whatsappDemoUrl()}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="shrink-0 rounded-full bg-[#DFB98B] px-4 py-1.5 text-center font-extrabold text-[#26170D] hover:bg-[#ECCBA2] transition"
+                >
+                  Quero um site assim
+                </a>
+              </div>
+
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between text-xs text-[#CFC7BC]">
+                <div>
+                  <div className="font-display font-bold text-white text-sm">
+                    {settings.store_name || 'La Bella Tavola · Gastronomia & Delivery'}
+                  </div>
+                  <div className="text-[11px] opacity-80">
+                    {settings.opening_hours || 'Aberto todos os dias'} · {settings.store_address || 'Polo Gastronômico'}
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <a
+                    href={whatsappDemoUrl()}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="rounded-full bg-[#FAF8F5] px-4 py-1.5 font-bold text-[#2D221A] hover:bg-white transition"
+                  >
+                    WhatsApp
+                  </a>
+                  <a
+                    href={`https://instagram.com/${settings.instagram_handle || 'labellatavolamodelo'}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="rounded-full border border-[#DFB98B]/40 px-4 py-1.5 font-semibold text-[#F5EDE2] hover:bg-white/10 transition"
+                  >
+                    @{settings.instagram_handle || 'labellatavolamodelo'}
+                  </a>
+                </div>
+              </div>
+            </div>
+          </footer>
+        )}
+      </div>
+
+      {/* Barra flutuante de sacola (somente quando há itens; acima da pílula mobile) */}
+      {cartCount > 0 && !cartOpen && !isAdminRoute && (
+        <div className="fixed bottom-20 left-4 right-4 z-30 lg:bottom-6 lg:left-auto lg:right-24 max-w-xs ml-auto">
           <button
             type="button"
             onClick={() => setCartOpen(true)}
-            className="flex items-center justify-between gap-4 w-full rounded-2xl bg-gradient-to-r from-[#5E3A22] via-[#4A2E1B] to-[#34363B] hover:from-[#6F4529] hover:to-[#3E4046] text-white font-bold px-5 py-3.5 shadow-2xl transition hover:scale-[1.02] active:scale-[0.98] cursor-pointer ring-2 ring-[#DFB98B]/50"
+            className="flex items-center justify-between gap-3 w-full rounded-2xl surface-wood-steel text-white font-bold px-4 py-3 shadow-2xl transition hover:scale-[1.02] cursor-pointer ring-2 ring-[#DFB98B]/50"
           >
-            <div className="flex items-center gap-3">
-              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#DFB98B] text-[#2A1A10] font-mono text-xs font-black">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#DFB98B] text-[#26170D] font-mono text-xs font-black">
                 {cartCount}
-              </div>
-              <span className="text-sm font-extrabold text-white">Ver Sacola</span>
+              </span>
+              <span className="text-xs font-extrabold">Ver Sacola</span>
             </div>
-
-            <div className="flex items-center gap-2 text-[#F3DEC2] font-mono text-sm font-extrabold">
+            <div className="flex items-center gap-1 text-[#F3DEC2] font-mono text-xs font-extrabold">
               <span>{formatCurrency(cartTotalCents)}</span>
               <ChevronRight className="h-4 w-4" />
             </div>
           </button>
         </div>
       )}
-
-      {/* Rodapé Sofisticado em Aço Escovado & Madeira Nobre */}
-      <footer className="mt-16 border-t border-[#C4BEB3] surface-wood-steel brushed-sheen text-[#D8D1C7] py-10 px-4">
-        <div className="mx-auto max-w-7xl space-y-6">
-          <div className="rounded-2xl border border-[#D5AF82]/25 bg-white/8 p-4 text-xs text-[#EFE9E1] flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between backdrop-blur-sm">
-            <div>
-              <span className="font-mono font-bold text-[#DFB98B] uppercase tracking-wider">Aviso de Cardápio Modelo: </span>
-              Este ambiente é um portal gastronômico desenvolvido por <strong>O Quarto das Ideias</strong>. Nenhuma cobrança real é realizada.
-            </div>
-            <a
-              href={whatsappDemoUrl()}
-              target="_blank"
-              rel="noreferrer"
-              className="shrink-0 rounded-full bg-[#DFB98B] px-4 py-1.5 text-center font-extrabold text-[#2A1A10] hover:bg-[#ECCBA2] transition"
-            >
-              Quero um site gastronômico assim
-            </a>
-          </div>
-
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between text-xs text-[#CFC7BC]">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#DFB98B] text-[#2A1A10] font-black shadow">
-                🍽️
-              </div>
-              <div>
-                <div className="font-display font-bold text-white text-sm">
-                  {settings.store_name || 'LA BELLA TAVOLA · Gastronomia & Delivery'}
-                </div>
-                <div>{settings.store_tagline || 'Cardápio digital integrado ao Instagram, Facebook e Chatbot Maria'}</div>
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-3">
-              <a
-                href={whatsappDemoUrl()}
-                target="_blank"
-                rel="noreferrer"
-                className="rounded-full bg-[#FAF8F5] px-4 py-2 font-bold text-[#2D221A] hover:bg-white transition"
-              >
-                WhatsApp Oficial
-              </a>
-              <a
-                href={`https://instagram.com/${settings.instagram_handle || 'labellatavolamodelo'}`}
-                target="_blank"
-                rel="noreferrer"
-                className="rounded-full border border-[#D5AF82]/40 px-4 py-2 font-semibold text-[#F5EDE2] hover:bg-white/10 transition"
-              >
-                @{settings.instagram_handle || 'labellatavolamodelo'}
-              </a>
-            </div>
-          </div>
-        </div>
-      </footer>
 
       <CartAndCheckoutDrawer
         open={cartOpen}
@@ -247,7 +285,7 @@ export function App() {
         onNavigate={navigate}
       />
 
-      <UnifiedChatWidget crossToken={crossToken} />
+      {!isAdminRoute && <UnifiedChatWidget crossToken={crossToken} />}
     </div>
   );
 }

@@ -1,11 +1,63 @@
 @import "tailwindcss";
 
+:root,
+[data-meal-mode="almoco"] {
+  --bg-page: #F3F1EC;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #EFECE5;
+  --border-metal: #D7D3C9;
+  --ink-primary: #2B231C;
+  --ink-muted: #63656C;
+  --wood-primary: #8B5A2B;
+  --wood-deep: #5E3B1E;
+  --accent-pill: #F5E9DA;
+  --accent-text: #754720;
+  --badge-gold: #D9A76A;
+  --sidebar-bg: #FAF8F4;
+  --sidebar-border: #D8D3C9;
+  --sidebar-ink: #2C241D;
+  --sidebar-muted: #686A70;
+  --sidebar-active-bg: #5E3B1E;
+  --sidebar-active-ink: #FAF6F0;
+  --dock-bg: #FFFFFF;
+  --dock-border: #D2CCC1;
+  --dock-ink: #5A5D64;
+  --dock-active: #7A4B24;
+  --hero-grad: linear-gradient(125deg, #4B4E54 0%, #6A4B31 55%, #8D6038 100%);
+}
+
+[data-meal-mode="jantar"] {
+  --bg-page: #E3DFD7;
+  --bg-surface: #FAF8F5;
+  --bg-subtle: #D9D4CA;
+  --border-metal: #C2BCB0;
+  --ink-primary: #231B15;
+  --ink-muted: #52555D;
+  --wood-primary: #4A2B18;
+  --wood-deep: #311C0F;
+  --accent-pill: #EAE0D2;
+  --accent-text: #4E2E19;
+  --badge-gold: #DFB98B;
+  --sidebar-bg: #2E3035;
+  --sidebar-border: #43372E;
+  --sidebar-ink: #F5F1EB;
+  --sidebar-muted: #B9B4AC;
+  --sidebar-active-bg: #DFB98B;
+  --sidebar-active-ink: #26170D;
+  --dock-bg: #2B2927;
+  --dock-border: #4D3C30;
+  --dock-ink: #B7B2AA;
+  --dock-active: #E4BE8E;
+  --hero-grad: linear-gradient(125deg, #27292E 0%, #3A2518 55%, #55351F 100%);
+}
+
 @layer base {
   body {
     font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-    background-color: #EAE7E0;
-    color: #27272A;
+    background-color: var(--bg-page);
+    color: var(--ink-primary);
     overflow-x: hidden;
+    transition: background-color 0.35s ease, color 0.35s ease;
   }
 }
 
@@ -17,15 +69,9 @@
   font-family: 'IBM Plex Mono', monospace;
 }
 
-/* Superfície metálica escovada (Aço / Pewter claro) */
-.surface-metallic {
-  background: linear-gradient(135deg, #F7F5F1 0%, #ECEAE3 52%, #E2DED5 100%);
-  border: 1px solid #CFCAC0;
-}
-
-/* Superfície madeira nobre + aço escuro (Walnut & Brushed Graphite) */
+/* Superfície madeira nobre + aço escovado (reage ao turno Almoço/Jantar) */
 .surface-wood-steel {
-  background-color: #3A2A1F;
+  background-color: var(--wood-deep);
   background-image:
     repeating-linear-gradient(
       90deg,
@@ -34,12 +80,22 @@
       transparent 1px,
       transparent 3px
     ),
-    linear-gradient(125deg, #2F3136 0%, #3E2D22 52%, #593922 100%);
+    var(--hero-grad);
 }
 
-/* Textura sutil de aço escovado (sem sobrescrever surface-wood-steel) */
 .brushed-sheen {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.theme-surface {
+  background-color: var(--bg-surface);
+  border-color: var(--border-metal);
+  color: var(--ink-primary);
+}
+
+.theme-subtle {
+  background-color: var(--bg-subtle);
+  border-color: var(--border-metal);
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -50,18 +106,17 @@
   scrollbar-width: none;
 }
 
-/* Scrollbar sofisticada em aço e madeira */
 ::-webkit-scrollbar {
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #E4E0D7;
+  background: var(--bg-subtle);
 }
 ::-webkit-scrollbar-thumb {
-  background: #8B684C;
+  background: var(--wood-primary);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #5E3A22;
+  background: var(--wood-deep);
 }

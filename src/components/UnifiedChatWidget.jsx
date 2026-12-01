@@ -75,10 +75,11 @@ export function UnifiedChatWidget({ crossToken }) {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2.5 rounded-full surface-wood-steel px-5 py-3.5 text-sm font-bold text-[#FAF6F0] shadow-2xl ring-2 ring-[#DFB98B]/50 hover:scale-105 active:scale-95 transition cursor-pointer"
+          className="fixed bottom-20 right-4 lg:bottom-5 lg:right-5 z-40 inline-flex items-center gap-2 rounded-full surface-wood-steel px-4 py-3 text-xs sm:text-sm font-bold text-[#FAF6F0] shadow-2xl ring-2 ring-[#DFB98B]/50 hover:scale-105 active:scale-95 transition cursor-pointer"
+          aria-label="Abrir Atendimento"
         >
           <Utensils className="h-4 w-4 text-[#DFB98B]" />
-          <span>Falar com Atendimento</span>
+          <span className="hidden sm:inline">Atendimento</span>
         </button>
       )}
 

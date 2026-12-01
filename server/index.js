@@ -196,31 +196,80 @@ export function createApp(customDbPath) {
     res.json({ ok: true });
   });
 
+  // Helper: determina automaticamente se o cardápio exibido é Almoço ou Jantar pelo horário
+  function resolveActiveMealPeriod(settings, reqQuery = {}) {
+    const requested = sanitizeText(reqQuery.meal_period || reqQuery.turno || '', 20).toLowerCase();
+    if (requested === 'almoco' || requested === 'jantar') return requested;
+
+    const override = String(settings.active_mode_override || 'auto').toLowerCase();
+    if (override === 'almoco' || override === 'jantar') return override;
+
+    // Aceita ?local_hour=HH:MM do navegador ou usa horário de Brasília (UTC-3)
+    let minutesNow = null;
+    const localHour = sanitizeText(reqQuery.local_hour || '', 10);
+    if (/^([01]\d|2[0-3]):[0-5]\d$/.test(localHour)) {
+      const [h, m] = localHour.split(':').map(Number);
+      minutesNow = h * 60 + m;
+    } else {
+      const brDate = new Date(Date.now() - 3 * 3600_000);
+      minutesNow = brDate.getUTCHours() * 60 + brDate.getUTCMinutes();
+    }
+
+    const parseMin = (hhmm, fallback) => {
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(hhmm || ''))) return fallback;
+      const [h, m] = String(hhmm).split(':').map(Number);
+      return h * 60 + m;
+    };
+    const lunchStart = parseMin(settings.lunch_start_hour, 6 * 60);
+    const lunchEnd = parseMin(settings.lunch_end_hour, 16 * 60 + 59);
+
+    return minutesNow >= lunchStart && minutesNow <= lunchEnd ? 'almoco' : 'jantar';
+  }
+
   // ===== Public Storefront & Banners APIs =====
-  app.get('/api/public/bootstrap', (_req, res) => {
+  app.get('/api/public/bootstrap', (req, res) => {
     const settingsRows = db.prepare('SELECT key, value FROM store_settings').all();
     const settings = Object.fromEntries(settingsRows.map((r) => [r.key, r.value]));
+    const activeMealPeriod = resolveActiveMealPeriod(settings, req.query);
 
     const categories = db.prepare(`
-      SELECT c.slug, c.name, c.description, COUNT(p.id) AS product_count
+      SELECT c.slug, c.name, c.description, COUNT(p.id) AS product_count,
+        (
+          SELECT pi.url FROM product_images pi
+          JOIN products p2 ON p2.id = pi.product_id
+          WHERE p2.category_slug = c.slug AND p2.active = 1 AND p2.meal_period IN (?, 'ambos')
+          ORDER BY p2.featured DESC, pi.sort_order ASC
+          LIMIT 1
+        ) AS image_url
       FROM categories c
-      LEFT JOIN products p ON p.category_slug = c.slug AND p.active = 1
+      LEFT JOIN products p ON p.category_slug = c.slug AND p.active = 1 AND p.meal_period IN (?, 'ambos')
       GROUP BY c.id
       HAVING product_count > 0
       ORDER BY c.sort_order ASC, c.name ASC
-    `).all();
+    `).all(activeMealPeriod, activeMealPeriod);
 
     const featured = db.prepare(`
       SELECT p.id, p.slug, p.sku, p.name, p.brand, p.category_slug, p.short_description,
-        p.original_price_cents, p.price_cents, p.stock, p.featured,
+        p.original_price_cents, p.price_cents, p.stock, p.featured, p.meal_period, p.video_url,
         p.prep_time_minutes, p.portion_size, p.ingredients, p.dietary_tags, p.customization_options,
         (SELECT url FROM product_images WHERE product_id = p.id ORDER BY sort_order ASC LIMIT 1) AS image_url,
         (SELECT url FROM product_images WHERE product_id = p.id ORDER BY sort_order ASC LIMIT 1 OFFSET 1) AS hover_image_url
       FROM products p
-      WHERE p.active = 1
+      WHERE p.active = 1 AND p.meal_period IN (?, 'ambos')
       ORDER BY p.featured DESC, p.id ASC
-      LIMIT 8
-    `).all();
+      LIMIT 10
+    `).all(activeMealPeriod);
+
+    const promotions = db.prepare(`
+      SELECT p.id, p.slug, p.sku, p.name, p.brand, p.category_slug, p.short_description,
+        p.original_price_cents, p.price_cents, p.stock, p.featured, p.meal_period, p.video_url,
+        p.prep_time_minutes, p.portion_size, p.ingredients, p.dietary_tags, p.customization_options,
+        (SELECT url FROM product_images WHERE product_id = p.id ORDER BY sort_order ASC LIMIT 1) AS image_url
+      FROM products p
+      WHERE p.active = 1 AND p.meal_period IN (?, 'ambos') AND p.original_price_cents > p.price_cents
+      ORDER BY (p.original_price_cents - p.price_cents) DESC, p.id ASC
+      LIMIT 10
+    `).all(activeMealPeriod);
 
     // Banners ativos por slot pré-determinado
     const banners = db.prepare(`
@@ -230,12 +279,16 @@ export function createApp(customDbPath) {
       ORDER BY sort_order ASC, id ASC
     `).all();
 
-    const totalProducts = db.prepare('SELECT COUNT(*) AS total FROM products WHERE active = 1').get().total;
+    const totalProducts = db.prepare(
+      "SELECT COUNT(*) AS total FROM products WHERE active = 1 AND meal_period IN (?, 'ambos')"
+    ).get(activeMealPeriod).total;
 
     res.json({
+      activeMealPeriod,
       settings,
       categories,
       featured,
+      promotions,
       banners,
       totalProducts
     });
@@ -245,10 +298,15 @@ export function createApp(customDbPath) {
     const q = sanitizeText(req.query.q || '', 120).toLowerCase();
     const category = sanitizeText(req.query.category || '', 80);
     const sort = sanitizeText(req.query.sort || 'featured', 30);
+    const mealPeriod = sanitizeText(req.query.meal_period || '', 20).toLowerCase();
 
     const conditions = ['p.active = 1'];
     const params = [];
 
+    if (mealPeriod === 'almoco' || mealPeriod === 'jantar') {
+      conditions.push("p.meal_period IN (?, 'ambos')");
+      params.push(mealPeriod);
+    }
     if (category && category !== 'todos') {
       conditions.push('p.category_slug = ?');
       params.push(category);
@@ -267,7 +325,7 @@ export function createApp(customDbPath) {
 
     const products = db.prepare(`
       SELECT p.id, p.slug, p.sku, p.name, p.brand, p.category_slug, p.short_description,
-        p.original_price_cents, p.price_cents, p.stock, p.featured,
+        p.original_price_cents, p.price_cents, p.stock, p.featured, p.meal_period, p.video_url,
         p.prep_time_minutes, p.portion_size, p.ingredients, p.dietary_tags, p.customization_options,
         (SELECT url FROM product_images WHERE product_id = p.id ORDER BY sort_order ASC LIMIT 1) AS image_url,
         (SELECT url FROM product_images WHERE product_id = p.id ORDER BY sort_order ASC LIMIT 1 OFFSET 1) AS hover_image_url
@@ -1167,6 +1225,7 @@ export function createApp(customDbPath) {
       ? req.body.customization_options
       : JSON.stringify(Array.isArray(req.body?.customization_options) ? req.body.customization_options : []);
     const videoUrl = sanitizeText(req.body?.video_url || '', 600);
+    const mealPeriod = ['almoco', 'jantar', 'ambos'].includes(req.body?.meal_period) ? req.body.meal_period : 'ambos';
 
     const featured = req.body?.featured ? 1 : 0;
     const now = Date.now();
@@ -1178,13 +1237,13 @@ export function createApp(customDbPath) {
       INSERT INTO products (
         slug, sku, name, brand, category_slug, short_description, description_html,
         original_price_cents, price_cents, cost_cents, stock,
-        prep_time_minutes, portion_size, ingredients, dietary_tags, customization_options, video_url,
+        prep_time_minutes, portion_size, ingredients, dietary_tags, customization_options, video_url, meal_period,
         active, featured, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
     `).run(
       slug, sku, name, brand, categorySlug, shortDesc, descHtml,
       origCents, priceCents, costCents, stock,
-      prepTimeMinutes, portionSize, ingredients, dietaryTags, customizationOptions, videoUrl,
+      prepTimeMinutes, portionSize, ingredients, dietaryTags, customizationOptions, videoUrl, mealPeriod,
       featured, now, now
     );
 
@@ -1218,6 +1277,7 @@ export function createApp(customDbPath) {
     const ingredients = sanitizeText(req.body?.ingredients ?? prod.ingredients, 1000);
     const dietaryTags = req.body?.dietary_tags ? (typeof req.body.dietary_tags === 'string' ? req.body.dietary_tags : JSON.stringify(req.body.dietary_tags)) : prod.dietary_tags;
     const videoUrl = req.body?.video_url !== undefined ? sanitizeText(req.body.video_url, 600) : (prod.video_url || '');
+    const mealPeriod = ['almoco', 'jantar', 'ambos'].includes(req.body?.meal_period) ? req.body.meal_period : (prod.meal_period || 'ambos');
     const active = req.body?.active !== undefined ? (req.body.active ? 1 : 0) : prod.active;
     const featured = req.body?.featured !== undefined ? (req.body.featured ? 1 : 0) : prod.featured;
 
@@ -1225,13 +1285,13 @@ export function createApp(customDbPath) {
       UPDATE products
       SET name = ?, sku = ?, brand = ?, category_slug = ?, short_description = ?,
           original_price_cents = ?, price_cents = ?, cost_cents = ?, stock = ?,
-          prep_time_minutes = ?, portion_size = ?, ingredients = ?, dietary_tags = ?, video_url = ?,
+          prep_time_minutes = ?, portion_size = ?, ingredients = ?, dietary_tags = ?, video_url = ?, meal_period = ?,
           active = ?, featured = ?, updated_at = ?
       WHERE id = ?
     `).run(
       name, sku, brand, categorySlug, shortDesc,
       origCents, priceCents, costCents, stock,
-      prepTimeMinutes, portionSize, ingredients, dietaryTags, videoUrl,
+      prepTimeMinutes, portionSize, ingredients, dietaryTags, videoUrl, mealPeriod,
       active, featured, Date.now(), id
     );
 
@@ -1272,12 +1332,13 @@ export function createApp(customDbPath) {
     res.status(201).json({ categories: db.prepare('SELECT * FROM categories ORDER BY sort_order ASC, name ASC').all() });
   });
 
-  // Gestão de Configurações da Loja
+  // Gestão de Configurações da Loja (inclui horários e roupagem Almoço / Jantar)
   app.patch('/api/admin/settings', requireAdmin, (req, res) => {
     const allowed = [
       'store_name', 'store_tagline', 'whatsapp_number', 'instagram_handle',
       'free_shipping_min_cents', 'prep_time_avg', 'delivery_fee_cents',
-      'opening_hours', 'store_address', 'demo_banner_text'
+      'opening_hours', 'store_address', 'demo_banner_text',
+      'lunch_start_hour', 'lunch_end_hour', 'dinner_start_hour', 'dinner_end_hour', 'active_mode_override'
     ];
     const upsert = db.prepare(`
       INSERT INTO store_settings (key, value) VALUES (?, ?)
@@ -1390,6 +1451,26 @@ export function createApp(customDbPath) {
     } catch (err) {
       res.status(400).json({ error: err.message });
     }
+  });
+
+  app.post('/api/admin/finance/transactions', requireManagerOrAdmin, (req, res) => {
+    const type = req.body?.type === 'receita' ? 'receita' : 'despesa';
+    const category = sanitizeText(req.body?.category || 'Geral', 60);
+    const description = sanitizeText(req.body?.description, 200);
+    const amountCents = Math.max(1, Number.parseInt(req.body?.amount_cents, 10) || 0);
+    const paymentMethod = sanitizeText(req.body?.payment_method || 'pix', 40);
+    if (!description) return res.status(400).json({ error: 'Descrição obrigatória.' });
+    const now = Date.now();
+    const info = db.prepare(`
+      INSERT INTO financial_transactions (type, category, description, amount_cents, payment_method, is_demo, occurred_at, created_at)
+      VALUES (?, ?, ?, ?, ?, 0, ?, ?)
+    `).run(type, category, description, amountCents, paymentMethod, now, now);
+    res.status(201).json({ transaction: db.prepare('SELECT * FROM financial_transactions WHERE id = ?').get(info.lastInsertRowid) });
+  });
+
+  app.delete('/api/admin/finance/transactions/:id', requireManagerOrAdmin, (req, res) => {
+    db.prepare('DELETE FROM financial_transactions WHERE id = ?').run(Number(req.params.id));
+    res.json({ ok: true });
   });
 
   // ===== SPA Route Serving =====
