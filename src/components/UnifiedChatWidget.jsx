@@ -1,9 +1,27 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Instagram, Send, Sparkles, UserCheck, X, ExternalLink, Utensils, Loader2 } from 'lucide-react';
-import { apiRequest } from '../lib/api.js';
+import {
+  ChevronRight,
+  ExternalLink,
+  Instagram,
+  Loader2,
+  MessageCircle,
+  Send,
+  ShoppingBag,
+  Sparkles,
+  UserCheck,
+  Utensils,
+  X
+} from 'lucide-react';
+import { apiRequest, formatCurrency } from '../lib/api.js';
 import { FIELD_LIMITS } from '../lib/limits.js';
 
-export function UnifiedChatWidget({ crossToken, hidden = false }) {
+export function UnifiedChatWidget({
+  crossToken,
+  hidden = false,
+  cartCount = 0,
+  cartTotalCents = 0,
+  onOpenCart
+}) {
   const [open, setOpen] = useState(false);
   const [contact, setContact] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -83,16 +101,42 @@ export function UnifiedChatWidget({ crossToken, hidden = false }) {
 
   return (
     <>
+      {/* Container ÚNICO Flexbox: garante matematicamente 0 sobreposição entre Sacola e Atendimento em qualquer tela ou zoom */}
       {!open && (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="fixed bottom-[82px] right-3 lg:bottom-5 lg:right-5 z-35 inline-flex h-12 w-12 sm:h-auto sm:w-auto items-center justify-center gap-2 rounded-full surface-wood-steel sm:px-4 sm:py-3 text-xs sm:text-sm font-bold text-[#FAF6F0] shadow-2xl ring-2 ring-[#DFB98B]/60 hover:scale-105 active:scale-95 transition cursor-pointer"
-          aria-label="Abrir Atendimento"
+        <div
+          className="fixed bottom-[82px] left-3 right-3 lg:bottom-5 lg:left-auto lg:right-5 z-35 pointer-events-none flex items-center justify-end gap-2.5"
+          data-floating-dock="unified"
         >
-          <Utensils className="h-4 w-4 shrink-0 text-[#DFB98B]" />
-          <span className="hidden sm:inline">Atendimento</span>
-        </button>
+          {cartCount > 0 && onOpenCart && (
+            <button
+              type="button"
+              onClick={onOpenCart}
+              className="pointer-events-auto inline-flex h-11 max-w-[calc(100%-56px)] sm:max-w-[260px] items-center justify-between gap-2.5 rounded-full surface-wood-steel px-3.5 text-xs font-bold text-[#FAF6F0] shadow-lg border border-white/15 hover:opacity-95 active:scale-[0.98] transition cursor-pointer"
+              aria-label="Ver Sacola"
+            >
+              <span className="inline-flex items-center gap-2 min-w-0">
+                <span className="flex h-6 min-w-[24px] shrink-0 items-center justify-center rounded-full bg-[#DFB98B] px-1.5 font-mono text-[11px] font-black text-[#26170D]">
+                  {cartCount}
+                </span>
+                <span className="truncate">Sacola</span>
+              </span>
+              <span className="inline-flex items-center gap-0.5 shrink-0 font-mono text-[11px] font-extrabold text-[#F0D5B2]">
+                <span>{formatCurrency(cartTotalCents)}</span>
+                <ChevronRight className="h-3.5 w-3.5" />
+              </span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            className="pointer-events-auto inline-flex h-11 w-11 sm:w-auto sm:px-4 shrink-0 items-center justify-center gap-2 rounded-full border border-[#CFC8BC] bg-[#FAF8F5]/95 text-xs font-bold text-[#2A2018] shadow-lg backdrop-blur-md hover:bg-white active:scale-[0.98] transition cursor-pointer"
+            aria-label="Abrir Atendimento"
+          >
+            <MessageCircle className="h-4 w-4 shrink-0 text-[#6E4427]" />
+            <span className="hidden sm:inline">Atendimento</span>
+          </button>
+        </div>
       )}
 
       {open && (

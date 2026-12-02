@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
 import { InteractiveMotionBackground } from './components/InteractiveMotionBackground.jsx';
 import { DemoBannerAndNav } from './components/DemoBannerAndNav.jsx';
 import {
@@ -11,7 +10,7 @@ import { LiveOrderTrackerPage } from './components/LiveOrderTrackerPage.jsx';
 import { CartAndCheckoutDrawer } from './components/CartAndCheckoutDrawer.jsx';
 import { UnifiedChatWidget } from './components/UnifiedChatWidget.jsx';
 import { AdminDashboard } from './components/AdminDashboard.jsx';
-import { apiRequest, formatCurrency, whatsappDemoUrl } from './lib/api.js';
+import { apiRequest, whatsappDemoUrl } from './lib/api.js';
 
 function getLocalHHMM() {
   const now = new Date();
@@ -262,28 +261,6 @@ export function App() {
         )}
       </div>
 
-      {/* Barra flutuante de sacola (posicionada sem sobrepor o botão de chat em nenhuma tela) */}
-      {cartCount > 0 && !cartOpen && !isAdminRoute && (
-        <div className="fixed bottom-[82px] left-3 right-[68px] sm:right-[162px] z-35 lg:bottom-5 lg:left-auto lg:right-48 lg:w-64">
-          <button
-            type="button"
-            onClick={() => setCartOpen(true)}
-            className="flex items-center justify-between gap-2 w-full h-12 rounded-2xl surface-wood-steel text-white font-bold px-3.5 shadow-2xl transition hover:scale-[1.02] cursor-pointer ring-2 ring-[#DFB98B]/50"
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#DFB98B] text-[#26170D] font-mono text-xs font-black">
-                {cartCount}
-              </span>
-              <span className="text-xs font-extrabold truncate">Ver Sacola</span>
-            </div>
-            <div className="flex items-center gap-1 shrink-0 text-[#F3DEC2] font-mono text-xs font-extrabold">
-              <span>{formatCurrency(cartTotalCents)}</span>
-              <ChevronRight className="h-4 w-4" />
-            </div>
-          </button>
-        </div>
-      )}
-
       <CartAndCheckoutDrawer
         open={cartOpen}
         onClose={() => setCartOpen(false)}
@@ -295,7 +272,15 @@ export function App() {
         onNavigate={navigate}
       />
 
-      {!isAdminRoute && <UnifiedChatWidget crossToken={crossToken} hidden={cartOpen} />}
+      {!isAdminRoute && (
+        <UnifiedChatWidget
+          crossToken={crossToken}
+          hidden={cartOpen}
+          cartCount={cartCount}
+          cartTotalCents={cartTotalCents}
+          onOpenCart={() => setCartOpen(true)}
+        />
+      )}
     </div>
   );
 }

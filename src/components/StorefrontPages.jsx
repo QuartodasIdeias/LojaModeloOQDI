@@ -23,9 +23,57 @@ import {
   FooterCalloutBanner
 } from './PredefinedBanners.jsx';
 
-// Carrossel Horizontal Reutilizável (Diminui cansaço de rolagem vertical no Mobile e PC)
+// Hook reutilizável para arrastar com o mouse no PC (no Android/iOS o toque horizontal já é nativo)
+function useMouseDragScroll() {
+  const ref = useRef(null);
+  const stateRef = useRef({ down: false, startX: 0, startScrollLeft: 0, moved: false });
+  const [dragging, setDragging] = useState(false);
+
+  const handlers = {
+    onMouseDown: (e) => {
+      if (e.button !== 0 || !ref.current) return;
+      stateRef.current = {
+        down: true,
+        startX: e.pageX - ref.current.offsetLeft,
+        startScrollLeft: ref.current.scrollLeft,
+        moved: false
+      };
+      setDragging(true);
+    },
+    onMouseMove: (e) => {
+      const st = stateRef.current;
+      if (!st.down || !ref.current) return;
+      const x = e.pageX - ref.current.offsetLeft;
+      const delta = x - st.startX;
+      if (Math.abs(delta) > 6) st.moved = true;
+      if (st.moved) {
+        e.preventDefault();
+        ref.current.scrollLeft = st.startScrollLeft - delta * 1.15;
+      }
+    },
+    onMouseUp: () => {
+      stateRef.current.down = false;
+      setDragging(false);
+    },
+    onMouseLeave: () => {
+      stateRef.current.down = false;
+      setDragging(false);
+    },
+    onClickCapture: (e) => {
+      if (stateRef.current.moved) {
+        e.preventDefault();
+        e.stopPropagation();
+        stateRef.current.moved = false;
+      }
+    }
+  };
+
+  return { ref, dragging, handlers };
+}
+
+// Carrossel Horizontal Reutilizável (Arraste com toque no Android/iOS e com mouse no PC)
 function HorizontalProductShelf({ id, title, subtitle, badge, items = [], onSelectProduct, onViewAll }) {
-  const scrollRef = useRef(null);
+  const { ref: scrollRef, dragging, handlers } = useMouseDragScroll();
 
   if (!items || items.length === 0) return null;
 
@@ -37,14 +85,14 @@ function HorizontalProductShelf({ id, title, subtitle, badge, items = [], onSele
   return (
     <section id={id} className="space-y-3">
       <div className="flex items-end justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h2 className="font-display text-lg sm:text-xl font-bold" style={{ color: 'var(--ink-primary)' }}>
+            <h2 className="font-display text-lg sm:text-xl font-bold tracking-tight truncate" style={{ color: 'var(--ink-primary)' }}>
               {title}
             </h2>
             {badge && (
               <span
-                className="rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide"
+                className="rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider shrink-0"
                 style={{ backgroundColor: 'var(--accent-pill)', color: 'var(--accent-text)' }}
               >
                 {badge}
@@ -52,7 +100,7 @@ function HorizontalProductShelf({ id, title, subtitle, badge, items = [], onSele
             )}
           </div>
           {subtitle && (
-            <p className="text-[11px] sm:text-xs mt-0.5" style={{ color: 'var(--ink-muted)' }}>
+            <p className="text-[11px] sm:text-xs mt-0.5 truncate" style={{ color: 'var(--ink-muted)' }}>
               {subtitle}
             </p>
           )}
@@ -63,7 +111,7 @@ function HorizontalProductShelf({ id, title, subtitle, badge, items = [], onSele
             <button
               type="button"
               onClick={onViewAll}
-              className="text-xs font-bold hover:underline cursor-pointer mr-1"
+              className="text-xs font-semibold hover:underline cursor-pointer mr-1"
               style={{ color: 'var(--wood-primary)' }}
             >
               Ver mais
@@ -72,7 +120,7 @@ function HorizontalProductShelf({ id, title, subtitle, badge, items = [], onSele
           <button
             type="button"
             onClick={() => scrollByDir(-1)}
-            className="hidden sm:flex h-8 w-8 items-center justify-center rounded-full border shadow-xs transition hover:scale-105 cursor-pointer"
+            className="hidden sm:flex h-7 w-7 items-center justify-center rounded-full border transition opacity-75 hover:opacity-100 cursor-pointer"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-metal)',
@@ -80,12 +128,12 @@ function HorizontalProductShelf({ id, title, subtitle, badge, items = [], onSele
             }}
             aria-label="Rolar para esquerda"
           >
-            <ChevronLeft className="h-4 w-4" />
+            <ChevronLeft className="h-3.5 w-3.5" />
           </button>
           <button
             type="button"
             onClick={() => scrollByDir(1)}
-            className="hidden sm:flex h-8 w-8 items-center justify-center rounded-full border shadow-xs transition hover:scale-105 cursor-pointer"
+            className="hidden sm:flex h-7 w-7 items-center justify-center rounded-full border transition opacity-75 hover:opacity-100 cursor-pointer"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-metal)',
@@ -93,15 +141,18 @@ function HorizontalProductShelf({ id, title, subtitle, badge, items = [], onSele
             }}
             aria-label="Rolar para direita"
           >
-            <ChevronRight className="h-4 w-4" />
+            <ChevronRight className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>
 
-      {/* Trilho Horizontal com Snap — no mobile mostra o próximo card espiando na borda */}
+      {/* Trilho Horizontal Minimalista: toque nativo no Android/iOS + arraste com mouse no PC */}
       <div
         ref={scrollRef}
-        className="flex gap-3.5 overflow-x-auto snap-x snap-mandatory pb-2 -mx-4 px-4 sm:mx-0 sm:px-0 no-scrollbar"
+        {...handlers}
+        className={`flex gap-3.5 overflow-x-auto pb-2 -mx-4 px-4 sm:mx-0 sm:px-0 no-scrollbar select-none ${
+          dragging ? 'cursor-grabbing' : 'cursor-grab snap-x snap-mandatory'
+        }`}
       >
         {items.map((p) => {
           const hasDiscount = p.original_price_cents > p.price_cents;
@@ -113,29 +164,29 @@ function HorizontalProductShelf({ id, title, subtitle, badge, items = [], onSele
             <article
               key={p.id}
               onClick={() => onSelectProduct(p)}
-              className="group snap-start shrink-0 w-[210px] sm:w-[238px] flex flex-col justify-between overflow-hidden rounded-2xl border shadow-xs transition-all duration-300 hover:-translate-y-1 hover:shadow-lg cursor-pointer"
+              className="group snap-start shrink-0 w-[206px] sm:w-[234px] flex flex-col justify-between overflow-hidden rounded-2xl border transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md cursor-pointer"
               style={{
                 backgroundColor: 'var(--bg-surface)',
                 borderColor: 'var(--border-metal)'
               }}
             >
               <div>
-                {/* Foto limpa em destaque */}
                 <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#E9E6DF]">
                   <img
                     src={p.image_url || 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=600&q=80'}
                     alt={p.name}
                     loading="lazy"
-                    className="h-full w-full object-cover transition duration-500 group-hover:scale-106"
+                    draggable={false}
+                    className="h-full w-full object-cover transition duration-500 group-hover:scale-105 pointer-events-none"
                   />
 
                   {hasDiscount && (
-                    <span className="absolute top-2.5 left-2.5 rounded-full bg-emerald-700 px-2 py-0.5 text-[10px] font-black text-white shadow">
+                    <span className="absolute top-2.5 left-2.5 rounded-full bg-emerald-700/95 px-2 py-0.5 text-[10px] font-bold text-white">
                       -{discountPct}%
                     </span>
                   )}
 
-                  <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-white/92 px-2 py-0.5 text-[10px] font-bold text-[#3D2718] shadow-xs backdrop-blur-xs">
+                  <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-semibold text-[#3D2718] backdrop-blur-xs">
                     <Clock className="h-2.5 w-2.5" />
                     {p.prep_time_minutes || 20} min
                   </span>
@@ -146,18 +197,17 @@ function HorizontalProductShelf({ id, title, subtitle, badge, items = [], onSele
                       e.stopPropagation();
                       onSelectProduct(p);
                     }}
-                    className="absolute bottom-2 right-2 flex h-7 w-7 items-center justify-center rounded-full text-white shadow-md transition group-hover:scale-110 ring-2 ring-white/90"
+                    className="absolute bottom-2 right-2 flex h-7 w-7 items-center justify-center rounded-full text-white shadow-sm transition group-hover:scale-105"
                     style={{ backgroundColor: 'var(--wood-deep)' }}
                     aria-label={`Pedir ${p.name}`}
                   >
-                    <Plus className="h-4 w-4" />
+                    <Plus className="h-3.5 w-3.5" />
                   </button>
                 </div>
 
-                {/* Conteúdo compacto e limpo */}
                 <div className="p-3 space-y-1">
                   <h3
-                    className="font-display text-sm font-bold leading-snug line-clamp-1 transition"
+                    className="font-display text-sm font-bold leading-snug line-clamp-1"
                     style={{ color: 'var(--ink-primary)' }}
                   >
                     {p.name}
@@ -168,14 +218,13 @@ function HorizontalProductShelf({ id, title, subtitle, badge, items = [], onSele
                 </div>
               </div>
 
-              {/* Preço */}
               <div className="px-3 pb-3 pt-1 flex items-baseline justify-between gap-1">
                 <div className="flex items-baseline gap-1.5">
                   <span className="font-mono text-sm font-extrabold text-[#2B593F]">
                     {formatCurrency(p.price_cents)}
                   </span>
                   {hasDiscount && (
-                    <span className="text-[10px] line-through opacity-55">
+                    <span className="text-[10px] line-through opacity-50">
                       {formatCurrency(p.original_price_cents)}
                     </span>
                   )}
@@ -192,112 +241,226 @@ function HorizontalProductShelf({ id, title, subtitle, badge, items = [], onSele
   );
 }
 
-// Carrossel "Coisas do Mês / Importante" com bolinhas de paginação (fiel ao desenho)
+// Carrossel "Coisas do Mês / Importante" com arraste suave (Toque no Android/iOS + Mouse no PC + Setas + Bolinhas)
 function MonthlyHighlightsCarousel({ slides = [], mealPeriod = 'almoco', onNavigate }) {
   const [index, setIndex] = useState(0);
+  const [dragOffset, setDragOffset] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const [paused, setPaused] = useState(false);
+
+  const dragRef = useRef({ active: false, startX: 0, startY: 0, deltaX: 0, lockedHorizontal: false, moved: false });
+  const count = slides.length;
+  const activeIdx = count > 0 ? ((index % count) + count) % count : 0;
 
   useEffect(() => {
-    if (slides.length <= 1) return;
+    if (count <= 1 || isDragging || paused) return;
     const timer = setInterval(() => {
-      setIndex((prev) => (prev + 1) % slides.length);
-    }, 5500);
+      setIndex((prev) => (prev + 1) % count);
+    }, 6000);
     return () => clearInterval(timer);
-  }, [slides.length]);
+  }, [count, isDragging, paused]);
 
-  if (!slides.length) return null;
-  const current = slides[index % slides.length];
+  if (!count) return null;
+
+  function goTo(next) {
+    setIndex(((next % count) + count) % count);
+  }
+
+  function startDrag(clientX, clientY) {
+    if (count <= 1) return;
+    dragRef.current = {
+      active: true,
+      startX: clientX,
+      startY: clientY,
+      deltaX: 0,
+      lockedHorizontal: false,
+      moved: false
+    };
+    setIsDragging(true);
+    setDragOffset(0);
+  }
+
+  function moveDrag(clientX, clientY, isTouch = false) {
+    const st = dragRef.current;
+    if (!st.active) return;
+    const dx = clientX - st.startX;
+    const dy = clientY - st.startY;
+
+    if (isTouch && !st.lockedHorizontal) {
+      if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 8) {
+        // Usuário está rolando a página verticalmente: libera o gesto
+        st.active = false;
+        setIsDragging(false);
+        setDragOffset(0);
+        return;
+      }
+      if (Math.abs(dx) > 8) {
+        st.lockedHorizontal = true;
+      }
+    }
+
+    if (Math.abs(dx) > 8) st.moved = true;
+    st.deltaX = dx;
+    setDragOffset(dx);
+  }
+
+  function endDrag() {
+    const st = dragRef.current;
+    if (!st.active) return;
+    st.active = false;
+    const dx = st.deltaX;
+    setIsDragging(false);
+    setDragOffset(0);
+
+    if (Math.abs(dx) >= 42) {
+      if (dx < 0) goTo(activeIdx + 1);
+      else goTo(activeIdx - 1);
+    }
+  }
 
   return (
-    <section className="space-y-2.5">
-      <div className="relative overflow-hidden rounded-3xl border shadow-md surface-wood-steel brushed-sheen text-[#FAF6F0]" style={{ borderColor: 'var(--border-metal)' }}>
-        <div className="absolute inset-0 opacity-32">
-          <img
-            src={current.media_url}
-            alt={current.title}
-            className="h-full w-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#251E19]/92 via-[#362519]/80 to-[#251E19]/30" />
-        </div>
-
-        <div className="relative z-10 flex flex-col justify-between p-5 sm:p-7 min-h-[160px] sm:min-h-[195px]">
-          <div className="max-w-xl space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              {current.badge_text && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#DFB98B]/20 border border-[#DFB98B]/40 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#F0D5B2]">
-                  <Sparkles className="h-3 w-3" />
-                  {current.badge_text}
-                </span>
-              )}
-              <span className="inline-flex items-center gap-1 rounded-full bg-white/12 px-2.5 py-0.5 text-[10px] font-bold text-[#EFE9E1]">
-                {mealPeriod === 'jantar' ? <Moon className="h-3 w-3 text-[#DFB98B]" /> : <Sun className="h-3 w-3 text-[#F2CA8A]" />}
-                {mealPeriod === 'jantar' ? 'Roupagem Jantar' : 'Roupagem Almoço'}
-              </span>
-            </div>
-
-            <h2 className="font-display text-xl sm:text-2xl font-bold text-white leading-tight">
-              {current.title}
-            </h2>
-
-            {current.subtitle && (
-              <p className="text-xs sm:text-sm text-[#E5DDD3] line-clamp-2 leading-relaxed">
-                {current.subtitle}
-              </p>
-            )}
-          </div>
-
-          <div className="mt-4 flex items-center justify-between gap-3">
-            {current.button_text && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (current.link_url?.startsWith('#')) {
-                    const targetId = current.link_url.replace('#', '');
-                    const el = document.getElementById(`sec-${targetId}`) || document.getElementById(targetId);
-                    el?.scrollIntoView({ behavior: 'smooth' });
-                  } else if (current.link_url) {
-                    onNavigate(current.link_url);
-                  }
-                }}
-                className="rounded-full bg-[#DFB98B] px-4 py-2 text-xs font-extrabold text-[#26170D] hover:bg-[#ECCBA2] transition shadow cursor-pointer"
-              >
-                {current.button_text}
-              </button>
-            )}
-
-            {slides.length > 1 && (
-              <div className="hidden sm:flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setIndex((prev) => (prev - 1 + slides.length) % slides.length)}
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 cursor-pointer"
-                  aria-label="Slide anterior"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIndex((prev) => (prev + 1) % slides.length)}
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 cursor-pointer"
-                  aria-label="Próximo slide"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
+    <section
+      className="space-y-2.5"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => {
+        setPaused(false);
+        if (dragRef.current.active) endDrag();
+      }}
+    >
+      <div
+        data-hero-carousel="true"
+        onMouseDown={(e) => {
+          if (e.button !== 0) return;
+          startDrag(e.clientX, e.clientY);
+        }}
+        onMouseMove={(e) => moveDrag(e.clientX, e.clientY, false)}
+        onMouseUp={endDrag}
+        onTouchStart={(e) => {
+          const t = e.touches?.[0];
+          if (t) startDrag(t.clientX, t.clientY);
+        }}
+        onTouchMove={(e) => {
+          const t = e.touches?.[0];
+          if (t) moveDrag(t.clientX, t.clientY, true);
+        }}
+        onTouchEnd={endDrag}
+        onTouchCancel={endDrag}
+        onClickCapture={(e) => {
+          if (dragRef.current.moved) {
+            e.preventDefault();
+            e.stopPropagation();
+            dragRef.current.moved = false;
+          }
+        }}
+        className={`group relative overflow-hidden rounded-3xl border shadow-sm surface-wood-steel text-[#FAF6F0] select-none ${
+          isDragging ? 'cursor-grabbing' : 'cursor-grab'
+        }`}
+        style={{
+          borderColor: 'var(--border-metal)',
+          touchAction: 'pan-y'
+        }}
+      >
+        {/* Trilho deslizante real — acompanha o dedo no Android e o mouse no PC */}
+        <div
+          className="flex w-full"
+          style={{
+            transform: `translate3d(calc(${-activeIdx * 100}% + ${dragOffset}px), 0, 0)`,
+            transition: isDragging ? 'none' : 'transform 420ms cubic-bezier(0.22, 1, 0.36, 1)'
+          }}
+        >
+          {slides.map((slide, idx) => (
+            <div
+              key={slide.id || idx}
+              data-hero-slide={idx}
+              className="relative min-w-full shrink-0 overflow-hidden"
+            >
+              <div className="absolute inset-0 opacity-30 pointer-events-none">
+                <img
+                  src={slide.media_url}
+                  alt={slide.title}
+                  draggable={false}
+                  className="h-full w-full object-cover"
+                />
+                <div className="absolute inset-0 bg-gradient-to-r from-[#231C17]/92 via-[#332419]/78 to-[#231C17]/25" />
               </div>
-            )}
-          </div>
+
+              <div className="relative z-10 flex flex-col justify-between p-5 sm:p-7 min-h-[156px] sm:min-h-[188px]">
+                <div className="max-w-xl space-y-1.5">
+                  <div className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#E6C79F]">
+                    {mealPeriod === 'jantar' ? <Moon className="h-3 w-3" /> : <Sun className="h-3 w-3" />}
+                    <span>{slide.badge_text || (mealPeriod === 'jantar' ? 'Destaques do Jantar' : 'Destaques do Almoço')}</span>
+                  </div>
+
+                  <h2 className="font-display text-xl sm:text-2xl font-bold text-white leading-tight">
+                    {slide.title}
+                  </h2>
+
+                  {slide.subtitle && (
+                    <p className="text-xs sm:text-sm text-[#E5DDD3]/90 line-clamp-2 leading-relaxed">
+                      {slide.subtitle}
+                    </p>
+                  )}
+                </div>
+
+                <div className="mt-4 flex items-center justify-between gap-3">
+                  {slide.button_text && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (slide.link_url?.startsWith('#')) {
+                          const targetId = slide.link_url.replace('#', '');
+                          const el = document.getElementById(`sec-${targetId}`) || document.getElementById(targetId);
+                          el?.scrollIntoView({ behavior: 'smooth' });
+                        } else if (slide.link_url) {
+                          onNavigate(slide.link_url);
+                        }
+                      }}
+                      className="rounded-full bg-[#DFB98B] px-4 py-2 text-xs font-extrabold text-[#26170D] hover:bg-[#ECCBA2] transition cursor-pointer"
+                    >
+                      {slide.button_text}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          ))}
         </div>
+
+        {/* Setas discretas no PC (complementam o arraste com mouse e o swipe no celular) */}
+        {count > 1 && (
+          <div className="hidden sm:flex items-center gap-1.5 absolute bottom-5 right-6 z-20 opacity-75 group-hover:opacity-100 transition">
+            <button
+              type="button"
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={() => goTo(activeIdx - 1)}
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-white/12 text-white backdrop-blur-xs hover:bg-white/25 cursor-pointer"
+              aria-label="Slide anterior"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={() => goTo(activeIdx + 1)}
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-white/12 text-white backdrop-blur-xs hover:bg-white/25 cursor-pointer"
+              aria-label="Próximo slide"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Bolinhas indicadoras (• • • •) exatamente como no desenho */}
-      {slides.length > 1 && (
+      {/* Bolinhas minimalistas indicadoras (• • •) */}
+      {count > 1 && (
         <div className="flex items-center justify-center gap-1.5 pt-0.5">
           {slides.map((s, idx) => (
             <button
               key={s.id || idx}
               type="button"
-              onClick={() => setIndex(idx)}
-              className={`h-2 rounded-full transition-all cursor-pointer ${
-                idx === index % slides.length ? 'w-6' : 'w-2 opacity-40 hover:opacity-75'
+              onClick={() => goTo(idx)}
+              className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                idx === activeIdx ? 'w-6 opacity-100' : 'w-1.5 opacity-35 hover:opacity-70'
               }`}
               style={{ backgroundColor: 'var(--wood-primary)' }}
               aria-label={`Ir para destaque ${idx + 1}`}
@@ -326,6 +489,7 @@ export function HomeAndCatalogPage({
   const [modalOptions, setModalOptions] = useState({});
   const [modalNotes, setModalNotes] = useState('');
   const [modalQty, setModalQty] = useState(1);
+  const { ref: catStripRef, dragging: draggingCats, handlers: catDragHandlers } = useMouseDragScroll();
 
   const heroSlides = banners.filter((b) => b.slot === 'hero_top');
   const videoBanner = banners.find((b) => b.slot === 'video_showcase');
@@ -402,32 +566,38 @@ export function HomeAndCatalogPage({
           </div>
         </div>
 
-        <div className="flex gap-3 overflow-x-auto pb-1.5 -mx-4 px-4 sm:mx-0 sm:px-0 no-scrollbar">
+        <div
+          ref={catStripRef}
+          {...catDragHandlers}
+          className={`flex gap-3 overflow-x-auto pb-1.5 -mx-4 px-4 sm:mx-0 sm:px-0 no-scrollbar select-none ${
+            draggingCats ? 'cursor-grabbing' : 'cursor-grab'
+          }`}
+        >
           {/* Tile "Todos" */}
           <button
             type="button"
             onClick={() => onNavigate('/')}
-            className="flex flex-col items-center gap-1.5 shrink-0 w-[76px] sm:w-[92px] group cursor-pointer"
+            className="flex flex-col items-center gap-1.5 shrink-0 w-[72px] sm:w-[88px] group cursor-pointer"
           >
             <div
-              className="flex h-[70px] w-[70px] sm:h-[84px] sm:w-[84px] items-center justify-center rounded-2xl border shadow-xs transition group-hover:-translate-y-0.5"
+              className="flex h-[66px] w-[66px] sm:h-[80px] sm:w-[80px] items-center justify-center rounded-2xl border transition group-hover:-translate-y-0.5"
               style={
                 activeCategory === 'todos'
                   ? { backgroundColor: 'var(--wood-deep)', borderColor: 'var(--wood-deep)', color: '#FAF6F0' }
                   : { backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-metal)', color: 'var(--wood-primary)' }
               }
             >
-              <Utensils className="h-6 w-6" />
+              <Utensils className="h-5 w-5" />
             </div>
             <span
-              className="text-[11px] font-bold text-center leading-tight line-clamp-1"
+              className="text-[11px] font-semibold text-center leading-tight line-clamp-1"
               style={{ color: activeCategory === 'todos' ? 'var(--wood-deep)' : 'var(--ink-primary)' }}
             >
               Todos
             </span>
           </button>
 
-          {/* Tiles de Categorias com Foto do Prato (Estilo iFood) */}
+          {/* Tiles de Categorias com Foto do Prato (Estilo Minimalista) */}
           {categories.map((cat) => {
             const isActive = activeCategory === cat.slug;
             return (
@@ -435,11 +605,11 @@ export function HomeAndCatalogPage({
                 key={cat.slug}
                 type="button"
                 onClick={() => onNavigate(isActive ? '/' : `/categoria/${cat.slug}`)}
-                className="flex flex-col items-center gap-1.5 shrink-0 w-[76px] sm:w-[92px] group cursor-pointer"
+                className="flex flex-col items-center gap-1.5 shrink-0 w-[72px] sm:w-[88px] group cursor-pointer"
               >
                 <div
-                  className={`h-[70px] w-[70px] sm:h-[84px] sm:w-[84px] overflow-hidden rounded-2xl border-2 p-1 shadow-xs transition group-hover:-translate-y-0.5 ${
-                    isActive ? 'scale-[1.03]' : ''
+                  className={`h-[66px] w-[66px] sm:h-[80px] sm:w-[80px] overflow-hidden rounded-2xl border p-1 transition group-hover:-translate-y-0.5 ${
+                    isActive ? 'ring-1 ring-[#5E3B1E]' : ''
                   }`}
                   style={{
                     backgroundColor: 'var(--bg-surface)',
@@ -449,11 +619,12 @@ export function HomeAndCatalogPage({
                   <img
                     src={cat.image_url || 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=300&q=80'}
                     alt={cat.name}
-                    className="h-full w-full rounded-xl object-cover"
+                    draggable={false}
+                    className="h-full w-full rounded-xl object-cover pointer-events-none"
                   />
                 </div>
                 <span
-                  className="text-[11px] font-bold text-center leading-tight line-clamp-1"
+                  className="text-[11px] font-semibold text-center leading-tight line-clamp-1"
                   style={{ color: isActive ? 'var(--wood-deep)' : 'var(--ink-primary)' }}
                 >
                   {cat.name}
