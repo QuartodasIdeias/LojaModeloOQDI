@@ -157,7 +157,7 @@ export function SocialbotPanel({ categories = [], onNotify }) {
       }, 120);
     } catch (err) {
       const msg = err.status === 401 || err.status === 403
-        ? 'Sua sessão expirou (ou houve reinício do servidor gratuito). Clique em Sair e entre novamente com Contateste@gmail.com / oquartodasideias.'
+        ? 'Sua sessão expirou. Clique em Sair e entre novamente para continuar.'
         : `Erro ao gerar fila: ${err.message}`;
       setInlineError(msg);
       onNotify?.(msg);
@@ -767,14 +767,6 @@ export function SocialbotPanel({ categories = [], onNotify }) {
           </div>
         </div>
       )}
-
-      {/* Referência n8n */}
-      <div className="rounded-2xl border border-[#CFCAC0] bg-[#F2EFE9] p-4 text-[11px] text-[#555860] space-y-1">
-        <div className="font-bold text-[#6E4427]">🔌 Integração Direta com Workflow Socialbot (n8n):</div>
-        <div>• Ler regras configuradas no site: <code className="text-[#2A2018] font-semibold">GET /api/integrations/n8n/socialbot-config</code></div>
-        <div>• Obter próximo post/story/reels pronto: <code className="text-[#2A2018] font-semibold">POST /api/integrations/n8n/socialbot-next-post</code></div>
-        <div className="text-[10px] text-[#7A7D84]">Header obrigatório: <code>x-n8n-secret</code></div>
-      </div>
     </div>
   );
 }

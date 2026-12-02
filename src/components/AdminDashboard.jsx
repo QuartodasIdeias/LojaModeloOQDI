@@ -648,9 +648,9 @@ export function AdminDashboard({ onNavigate, authUser = null, onAuthChange }) {
       });
       setAiStatus(res);
       setAiForm((f) => ({ ...f, apiKey: '' }));
-      notify(res.message || 'IA operária atualizada!');
+      notify('Personalidade da atendente atualizada!');
     } catch (err) {
-      notify('Erro IA: ' + err.message);
+      notify('Erro ao salvar atendente: ' + err.message);
     }
   }
 
@@ -664,7 +664,7 @@ export function AdminDashboard({ onNavigate, authUser = null, onAuthChange }) {
       });
       setAiTestResult(res);
       if (res.status) setAiStatus(res.status);
-      notify(`Teste respondido por ${res.workerLabel}!`);
+      notify('Simulação respondida com sucesso pela Atendente Maria!');
     } catch (err) {
       notify('Erro ao testar IA: ' + err.message);
     } finally {
@@ -1752,24 +1752,24 @@ export function AdminDashboard({ onNavigate, authUser = null, onAuthChange }) {
             </div>
           )}
 
-          {/* 12. ATENDIMENTO UNIFICADO (ASSUMIR ATENDIMENTO + IA OPERÁRIA) */}
+          {/* 12. ATENDIMENTO UNIFICADO (ASSUMIR ATENDIMENTO + ATENDENTE IA) */}
           {tab === 'chat' && (
             <div className="space-y-5">
-              <h2 className="font-display text-2xl font-bold text-[#2A2018]">Atendimento Unificado &amp; IA Operária</h2>
+              <h2 className="font-display text-2xl font-bold text-[#2A2018]">Atendimento Unificado &amp; Atendente IA</h2>
 
-              {/* Painel da IA Operária (Pool de Menor Uso) */}
+              {/* Painel Limpo da Atendente Virtual Maria (sem expor arquitetura interna) */}
               <div className="rounded-3xl border border-[#CFCAC0] bg-[#FAF8F5] p-5 space-y-4 shadow-xs">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-2">
                       <Sparkles className="h-4 w-4 text-[#6E4427]" />
-                      <h3 className="font-display text-base font-bold text-[#2A2018]">Motor de IA Operária (Atendente Maria)</h3>
+                      <h3 className="font-display text-base font-bold text-[#2A2018]">Atendente Virtual Maria</h3>
                       <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-800">
-                        {aiStatus?.enabled !== false ? `● Ativa: ${aiStatus?.activeWorker?.label || 'OpenAI-Fast'}` : '● Pausada'}
+                        {aiStatus?.enabled !== false ? '● Ativa · IA Gerenciada' : '● Pausada'}
                       </span>
                     </div>
                     <p className="text-[11px] text-[#5A5D64] mt-0.5">
-                      Seleciona automaticamente a IA operária saudável com <strong>menor uso</strong>. Compatível com FreeLLMAPI, Groq, Cerebras, OpenRouter, Gemini e IA Express sem chave.
+                      Responde clientes automaticamente com base no cardápio, prazos e promoções do momento. Sua equipe pode assumir qualquer conversa em 1 clique.
                     </p>
                   </div>
                   <button
@@ -1778,80 +1778,31 @@ export function AdminDashboard({ onNavigate, authUser = null, onAuthChange }) {
                     onClick={handleTestAiWorker}
                     className="rounded-full bg-[#5E3B1E] px-4 py-2 text-xs font-extrabold text-white shadow cursor-pointer disabled:opacity-50"
                   >
-                    {testingAi ? 'Consultando IA...' : '⚡ Testar IA Agora'}
+                    {testingAi ? 'Consultando atendente...' : 'Testar Atendente'}
                   </button>
                 </div>
-
-                {(aiStatus?.workers || []).length > 0 && (
-                  <div className="flex flex-wrap gap-2">
-                    {aiStatus.workers.map((w) => (
-                      <span key={w.id} className="inline-flex items-center gap-1.5 rounded-full border border-[#D7D2C8] bg-white px-3 py-1 text-[11px] font-semibold text-[#3C3E44]">
-                        <span className={`h-2 w-2 rounded-full ${w.healthy ? 'bg-emerald-500' : 'bg-amber-500'}`} />
-                        <span>{w.label}</span>
-                        <span className="font-mono text-[10px] text-[#7A5130]">({w.uses} usos)</span>
-                      </span>
-                    ))}
-                  </div>
-                )}
 
                 {aiTestResult && (
                   <div className="rounded-2xl border border-emerald-200 bg-emerald-50/80 p-3.5 text-xs text-emerald-950 space-y-1">
                     <div className="text-[10px] font-extrabold uppercase text-emerald-800">
-                      Resposta ao vivo · {aiTestResult.workerLabel} {aiTestResult.latencyMs ? `(${aiTestResult.latencyMs}ms)` : ''}
+                      Simulação ao vivo · Atendente Maria
                     </div>
                     <p className="whitespace-pre-line leading-relaxed">{aiTestResult.reply}</p>
                   </div>
                 )}
 
                 {user.role === 'admin' && (
-                  <form onSubmit={handleSaveAiConfig} className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4 pt-2 border-t border-[#E3DFD7]">
-                    <select
-                      value={aiForm.provider}
-                      onChange={(e) => setAiForm((p) => ({ ...p, provider: e.target.value }))}
-                      className="rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs font-semibold"
-                    >
-                      <option value="auto">Auto (IA com Menor Uso)</option>
-                      <option value="pollinations">IA Operária Express (Sem Chave)</option>
-                      <option value="freellmapi">FreeLLMAPI (Gateway Próprio)</option>
-                      <option value="groq">Groq (Llama 3.3)</option>
-                      <option value="cerebras">Cerebras (Llama 3.3)</option>
-                      <option value="openrouter">OpenRouter (Free Tier)</option>
-                      <option value="gemini">Google Gemini Flash</option>
-                    </select>
-                    <input
-                      type="text"
-                      maxLength={80}
-                      placeholder="Modelo (ex: openai-fast)"
-                      value={aiForm.model}
-                      onChange={(e) => setAiForm((p) => ({ ...p, model: e.target.value }))}
-                      className="rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs"
-                    />
-                    <input
-                      type="url"
-                      maxLength={300}
-                      placeholder="URL Gateway FreeLLMAPI (opcional)"
-                      value={aiForm.baseUrl}
-                      onChange={(e) => setAiForm((p) => ({ ...p, baseUrl: e.target.value }))}
-                      className="rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs"
-                    />
-                    <input
-                      type="password"
-                      maxLength={300}
-                      placeholder={aiStatus?.hasApiKey ? 'Chave salva (digite p/ trocar)' : 'API Key (opcional)'}
-                      value={aiForm.apiKey}
-                      onChange={(e) => setAiForm((p) => ({ ...p, apiKey: e.target.value }))}
-                      className="rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs"
-                    />
+                  <form onSubmit={handleSaveAiConfig} className="grid gap-2.5 sm:grid-cols-4 pt-2 border-t border-[#E3DFD7]">
                     <input
                       type="text"
                       maxLength={240}
-                      placeholder="Personalidade da atendente Maria..."
+                      placeholder="Tom de voz e instruções da atendente Maria..."
                       value={aiForm.persona}
                       onChange={(e) => setAiForm((p) => ({ ...p, persona: e.target.value }))}
-                      className="sm:col-span-2 lg:col-span-3 rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs"
+                      className="sm:col-span-3 rounded-xl border border-[#CBC5BA] bg-white px-3 py-2 text-xs"
                     />
                     <button type="submit" className="rounded-xl bg-[#5E3B1E] py-2 text-xs font-extrabold text-white cursor-pointer">
-                      Salvar IA Operária
+                      Salvar Personalidade
                     </button>
                   </form>
                 )}
